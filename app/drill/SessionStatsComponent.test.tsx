@@ -33,6 +33,7 @@ describe("SessionStatsComponent", () => {
     expect(screen.getByText("280", { selector: "b" })).toBeInTheDocument();
     expect(screen.getByText("300")).toBeInTheDocument();
     expect(screen.getByText("FS")).toBeInTheDocument();
+    jest.spyOn(window, "confirm").mockReturnValue(true);
     fireEvent.click(screen.getByLabelText("Clear session"));
     expect(onClear).toHaveBeenCalled();
   });

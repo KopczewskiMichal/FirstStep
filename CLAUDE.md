@@ -27,6 +27,8 @@ CI (`.github/workflows/ci.yml`) runs lint → tsc → jest → build on PRs to `
 - `sprintDrillUtils.ts` — beeps + gun via one shared `AudioContext`; `unlockAudio()` must be called from a user gesture (iOS).
 - `stanceCheck.ts` — pure `evaluateStance(landmarks, mode, aspect)`; side-on camera; distances relative to torso length; thresholds in `STANCE_RULES`.
 - `settings.ts` — config cached **in memory**; localStorage read once, written only in `updateConfig`. Never call localStorage in hot loops. React reads via `useConfig()` (useSyncExternalStore). Add new fields to `Config`, `DEFAULT_CONFIG` and `sanitize()`.
+- `history.ts` — rep history store (localStorage `drillHistory`, max 500, written only on rep end) + CSV export.
+- MediaPipe assets: `scripts/prepare-mediapipe.mjs` (runs on `predev`/`prebuild`) copies wasm from `node_modules` to `public/mediapipe/` and downloads the model; `page.tsx` falls back to CDN. `public/mediapipe/` is gitignored.
 - UI: `SettingsComponent`, `HelpComponent` (fixed panels, Esc/click-outside close), `StanceCheckComponent` (overlay), `SessionStatsComponent`, `DisplayVideoComponent`.
 
 ## Rules of thumb

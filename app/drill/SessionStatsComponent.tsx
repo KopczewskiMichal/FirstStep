@@ -4,6 +4,7 @@ import { RepResult } from "./DrillController";
 interface Props {
   reps: RepResult[];
   onClear: () => void;
+  onExport?: () => void;
 }
 
 export const summarize = (reps: RepResult[]) => {
@@ -17,7 +18,7 @@ export const summarize = (reps: RepResult[]) => {
   };
 };
 
-export default function SessionStatsComponent({ reps, onClear }: Props) {
+export default function SessionStatsComponent({ reps, onClear, onExport }: Props) {
   if (!reps.length) return null;
   const s = summarize(reps);
   const last = reps.slice(-8);
@@ -41,7 +42,16 @@ export default function SessionStatsComponent({ reps, onClear }: Props) {
             FALSE <b className="text-red-400">{s.falseStarts}</b>
           </span>
         )}
-        <button onClick={onClear} className="text-zinc-600 hover:text-zinc-300 underline" aria-label="Clear session">
+        {onExport && (
+          <button onClick={onExport} className="text-zinc-600 hover:text-zinc-300 underline" aria-label="Export CSV">
+            csv
+          </button>
+        )}
+        <button
+          onClick={() => window.confirm("Clear rep history for this mode?") && onClear()}
+          className="text-zinc-600 hover:text-zinc-300 underline"
+          aria-label="Clear session"
+        >
           clear
         </button>
       </div>

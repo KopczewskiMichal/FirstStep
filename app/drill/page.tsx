@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { PoseLandmarker, FilesetResolver, DrawingUtils, NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { DrillController, Phase, RepResult } from "./DrillController";
 import SessionStatsComponent from "./SessionStatsComponent";
-import { getRecordingDuration, initSettings, updateConfig } from "./settings";
+import { downloadCsv, historyStore } from "./history";
+import { getMode, getRecordingDuration, initSettings, updateConfig } from "./settings";
 import { useConfig } from "./useConfig";
 import { unlockAudio } from "./sprintDrillUtils";
 import { StanceResult } from "./stanceCheck";
@@ -14,11 +15,37 @@ import HelpComponent from "./HelpComponent";
 import SettingsComponent from "./SettingsComponent";
 import StanceCheckComponent from "./StanceCheckComponent";
 
-// Musi zgadzać się z wersją @mediapipe/tasks-vision z package-lock.json
+// Lokalne pliki (scripts/prepare-mediapipe.mjs), CDN jako fallback.
+// Wersja CDN musi zgadzać się z @mediapipe/tasks-vision w package-lock.json.
 const MEDIAPIPE_VERSION = "0.10.32";
-const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
-const MODEL_URL =
-  "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task";
+const SOURCES = [
+  { wasm: "/mediapipe/wasm", model: "/mediapipe/pose_landmarker_lite.task" },
+  {
+    wasm: `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`,
+    model: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task",
+  },
+];
+
+async function createLandmarker(): Promise<PoseLandmarker> {
+  let lastError: unknown;
+  for (const src of SOURCES) {
+    try {
+      const vision = await FilesetResolver.forVisionTasks(src.wasm);
+      return await PoseLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: src.model, delegate: "GPU" },
+        runningMode: "VIDEO",
+        numPoses: 1,
+        minPoseDetectionConfidence: 0.5,
+        minPosePresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+      });
+    } catch (e) {
+      console.warn(`MediaPipe load failed from ${src.wasm}`, e);
+      lastError = e;
+    }
+  }
+  throw lastError;
+}
 
 const pickMimeType = () => {
   if (typeof MediaRecorder === "undefined") return null;
@@ -45,9 +72,10 @@ export default function DrillPage() {
   const [stance, setStance] = useState<{ result: StanceResult | null; live: boolean }>({ result: null, live: true });
 
   const [drillPhase, setDrillPhase] = useState<Phase>("IDLE");
-  const [reps, setReps] = useState<RepResult[]>([]);
 
   const config = useConfig();
+  const history = useSyncExternalStore(historyStore.subscribe, historyStore.getSnapshot, historyStore.getServerSnapshot);
+  const modeReps = useMemo(() => history.filter((r) => r.mode === config.mode), [history, config.mode]);
 
   // Telefon nie może się wygasić w trakcie treningu (Screen Wake Lock API).
   useEffect(() => {
@@ -79,15 +107,7 @@ export default function DrillPage() {
 
     (async () => {
       try {
-        const vision = await FilesetResolver.forVisionTasks(WASM_URL);
-        const instance = await PoseLandmarker.createFromOptions(vision, {
-          baseOptions: { modelAssetPath: MODEL_URL, delegate: "GPU" },
-          runningMode: "VIDEO",
-          numPoses: 1,
-          minPoseDetectionConfidence: 0.5,
-          minPosePresenceConfidence: 0.5,
-          minTrackingConfidence: 0.5,
-        });
+        const instance = await createLandmarker();
         if (cancelled) {
           instance.close();
           return;
@@ -251,7 +271,7 @@ export default function DrillPage() {
     setStance({ result, live });
   }, []);
 
-  const handleResult = useCallback((r: RepResult) => setReps((prev) => [...prev, r].slice(-50)), []);
+  const handleResult = useCallback((r: RepResult) => historyStore.add({ ...r, at: Date.now(), mode: getMode() }), []);
 
   const toggleSession = () => {
     unlockAudio();
@@ -361,7 +381,11 @@ export default function DrillPage() {
           )}
         </div>
 
-        <SessionStatsComponent reps={reps} onClear={() => setReps([])} />
+        <SessionStatsComponent
+          reps={modeReps}
+          onClear={() => historyStore.clear(config.mode)}
+          onExport={() => downloadCsv(history)}
+        />
 
         {!modelReady && !error && <p className="animate-pulse text-xs text-zinc-600">Booting AI models...</p>}
         {error && <p className="text-xs text-red-400 text-center">{error}</p>}

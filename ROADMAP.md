@@ -14,8 +14,8 @@ Status: ✅ done · 🚧 in progress · ⏭ next · 💡 idea
 ## v0.11 — Hard count & foundations
 - ✅ Hard count for D-line: random 0–3 fake "HUT!" calls by voice, visual snap is the only live signal
 - ✅ CLAUDE.md + this roadmap
-- 🚧 Self-hosted MediaPipe (wasm from `node_modules`, model downloaded at build) — faster first load, no CDN dependency, real offline
-- 🚧 Persist rep history across sessions (localStorage) + CSV export
+- ✅ Self-hosted MediaPipe (wasm from `node_modules`, model downloaded at build) — faster first load, no CDN dependency, real offline
+- ✅ Persist rep history across sessions (localStorage) + CSV export
 
 ## v0.12 — Better measurement
 - ⏭ Split metrics: **reaction** (signal → first hip movement) and **get-off** (time to travel e.g. 0.3 torso lengths) — "first step quickness"
