@@ -19,7 +19,8 @@ Status: ✅ done · 🚧 in progress · ⏭ next · 💡 idea
 
 ## v0.12 — Better measurement
 - ✅ Split metrics: **reaction** (signal → first hip movement) and **get-off** (time to travel e.g. 0.3 torso lengths) — "first step quickness"
-- ⏭ Get-off angle check (D-line): first step low and forward, hips not popping up
+- ✅ Get-off angle check (D-line): first step low and forward, hips not popping up
+- ✅ Landmark smoothing (One Euro filter) for stance/SET/offside; raw landmarks for reaction timing
 - ✅ Stance snapshot saved with each rep (stance score next to reaction time)
 - 🚧 Tune `STANCE_RULES` on real footage — ✅ `?debug=1` pose sample download; ⏭ owner records samples, then tune
 

@@ -9,7 +9,10 @@ import { evaluateStance, StanceResult } from "./stanceCheck";
 export type Phase = "IDLE" | "SET" | "GO";
 
 interface Props {
+  /** surowe landmarki — do pomiaru reakcji (bez laga filtra) */
   landmarksRef: React.RefObject<NormalizedLandmark[][] | null>;
+  /** wygładzone landmarki — stance, wejście w SET, offside (mniej fałszywych alarmów) */
+  smoothLandmarksRef?: React.RefObject<NormalizedLandmark[][] | null>;
   startRecordingCommandRef: React.RefObject<() => void>;
   /** szerokość / wysokość klatki kamery (do kątów w stance checku) */
   aspectRef?: React.RefObject<number>;
@@ -20,7 +23,7 @@ interface Props {
   onResult?: (r: RepResult) => void;
 }
 
-export type RepResult = { kind: "ok"; ms: number; getOffMs?: number; stance?: number } | { kind: "falseStart" } | { kind: "noMovement" };
+export type RepResult = { kind: "ok"; ms: number; getOffMs?: number; stance?: number; angle?: number } | { kind: "falseStart" } | { kind: "noMovement" };
 
 /** Rutyna dostaje callback startu i zwraca funkcję anulującą. */
 export const DRILL_STRATEGIES: Record<DrillMode, (onGo: () => void) => (() => void) | void> = {
@@ -32,7 +35,8 @@ const STANCE_ENTER_DIFF = 0.1; // |kostka.y - nadgarstek.y| poniżej => zawodnik
 const STANCE_EXIT_DIFF = 0.2; // powyżej => wstał, można uzbroić kolejne powtórzenie
 const GO_TIMEOUT_MS = 3000;
 const STANCE_EVAL_INTERVAL_MS = 150;
-const SET_SETTLE_MS = 400;
+const SET_SETTLE_MS = 400; // czas na ustabilizowanie się po zejściu do pozycji
+export const GETOFF_ANGLE_GOOD_MAX = 25; // D-line: pierwszy krok nisko — biodra nie wyżej niż ~25°
 const GETOFF_TORSO_FRACTION = 0.5; // get-off = czas od pierwszego ruchu do przejścia bioder o pół tułowia
 const GETOFF_TIMEOUT_MS = 1500;
 export const SPRINT_MIN_REACTION_MS = 100; // World Athletics: reakcja < 100 ms = falstart
@@ -44,12 +48,27 @@ export const torsoLengthX = (lm: NormalizedLandmark[] | undefined, aspect: numbe
   const dx = ((s1.x + s2.x) / 2 - (h1.x + h2.x) / 2) * aspect;
   const dy = (s1.y + s2.y) / 2 - (h1.y + h2.y) / 2;
   return Math.hypot(dx, dy) / aspect;
-}; // czas na ustabilizowanie się po zejściu do pozycji
+};
 
-export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspectRef, onStance, onPhaseChange, onResult }: Props) => {
+/** Środek bioder (znormalizowany), null gdy brak punktów. */
+export const hipMid = (lm: NormalizedLandmark[] | undefined) => {
+  const h1 = lm?.[23], h2 = lm?.[24];
+  return h1 && h2 ? { x: (h1.x + h2.x) / 2, y: (h1.y + h2.y) / 2 } : null;
+};
+
+/**
+ * Kąt wyjścia: o ile biodra poszły w górę względem drogi do przodu (stopnie).
+ * 0° = idealnie płasko, duże wartości = "wyskakiwanie" w górę.
+ */
+export const getOffAngle = (riseY: number, travelX: number, aspect: number) =>
+  Math.round((Math.atan2(riseY, Math.abs(travelX) * aspect) * 180) / Math.PI);
+
+export const DrillController = ({ landmarksRef, smoothLandmarksRef, startRecordingCommandRef, aspectRef, onStance, onPhaseChange, onResult }: Props) => {
   const [phase, setPhaseState] = useState<Phase>("IDLE");
   const [reactionTime, setReactionTime] = useState<number | null>(null);
   const [getOffTime, setGetOffTime] = useState<number | null>(null);
+  const [angle, setAngle] = useState<number | null>(null);
+  const baseHipY = useRef<number | null>(null);
   const reactionRef = useRef<number | null>(null);
   const firstMoveAt = useRef(0);
   const getOffDist = useRef(0.1);
@@ -95,6 +114,8 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
     setPhase("SET");
     setReactionTime(null);
     setGetOffTime(null);
+    setAngle(null);
+    baseHipY.current = null;
     reactionRef.current = null;
     setNoMovement(false);
     setFalseStart(false);
@@ -104,10 +125,11 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
 
     // Zamrażamy ocenę stance'u z momentu wejścia w pozycję.
     const aspect = aspectRef?.current ?? 4 / 3;
-    const snap = evaluateStance(landmarksRef.current, mode, aspect);
+    const lmNow = smoothLandmarksRef?.current ?? landmarksRef.current;
+    const snap = evaluateStance(lmNow, mode, aspect);
     stanceScore.current = snap.visible ? Math.round((snap.passed / snap.total) * 100) : undefined;
     onStanceRef.current?.(snap, false);
-    const torso = torsoLengthX(landmarksRef.current?.[0], aspect);
+    const torso = torsoLengthX(lmNow?.[0], aspect);
     getOffDist.current = torso ? torso * GETOFF_TORSO_FRACTION : getTreshold() * 1.5;
 
     cancelRoutine.current?.();
@@ -118,7 +140,7 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
         setPhase("GO");
         startRecordingCommandRef.current?.();
       }) || null;
-  }, [landmarksRef, aspectRef, startRecordingCommandRef, setPhase]);
+  }, [landmarksRef, smoothLandmarksRef, aspectRef, startRecordingCommandRef, setPhase]);
 
   useEffect(() => {
     let rafId = 0;
@@ -133,7 +155,9 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
       if (modeRef.current !== mode) setModeState(mode);
       modeRef.current = mode;
 
-      const landmarks = landmarksRef.current;
+      // Po sygnale liczymy na surowych danych (filtr dodaje ~1 klatkę laga), wcześniej na wygładzonych.
+      const raw = landmarksRef.current;
+      const landmarks = phaseRef.current === "GO" ? raw : smoothLandmarksRef?.current ?? raw;
       if (!landmarks || !landmarks[0]) return;
 
       let hipX: number, groundWristY: number, ankleY: number;
@@ -173,6 +197,7 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
           return;
         }
         baselineX.current = hipX;
+        baseHipY.current = hipMid(landmarks[0])?.y ?? null;
       } else if (phase === "GO") {
         const travel = baselineX.current === null ? 0 : Math.abs(hipX - baselineX.current);
         if (reactionRef.current === null) {
@@ -195,8 +220,14 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
         } else if (travel >= getOffDist.current || now - firstMoveAt.current > GETOFF_TIMEOUT_MS) {
           const reached = travel >= getOffDist.current;
           const getOffMs = reached ? Math.round(now - firstMoveAt.current) : undefined;
+          const hip = hipMid(landmarks[0]);
+          const ang =
+            reached && mode === "DLINE" && hip && baseHipY.current !== null
+              ? getOffAngle(baseHipY.current - hip.y, travel, aspectRef?.current ?? 4 / 3)
+              : undefined;
           setGetOffTime(getOffMs ?? null);
-          onResultRef.current?.({ kind: "ok", ms: reactionRef.current, getOffMs, stance: stanceScore.current });
+          setAngle(ang ?? null);
+          onResultRef.current?.({ kind: "ok", ms: reactionRef.current, getOffMs, stance: stanceScore.current, angle: ang });
           setPhase("IDLE");
         }
       }
@@ -209,7 +240,7 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
       cancelRoutine.current = null;
       onPhaseRef.current?.("IDLE");
     };
-  }, [landmarksRef, aspectRef, startDrill, resetDrill, setPhase]);
+  }, [landmarksRef, smoothLandmarksRef, aspectRef, startDrill, resetDrill, setPhase]);
 
   const setWord = mode === "SPRINT" ? "SET" : "DOWN!";
   const goWord = mode === "SPRINT" ? "GO!" : "HUT!";
@@ -229,6 +260,11 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
       {reactionTime !== null && (
         <p className="text-zinc-400 text-xs mt-1">
           reaction{getOffTime !== null && <> · get-off <b className="text-white">{getOffTime}</b> ms</>}
+        </p>
+      )}
+      {angle !== null && (
+        <p className={`text-xs mt-0.5 ${angle <= GETOFF_ANGLE_GOOD_MAX ? "text-green-400" : "text-yellow-400"}`}>
+          first step {angle <= GETOFF_ANGLE_GOOD_MAX ? "low ✓" : "popped up — stay low"} ({angle}°)
         </p>
       )}
       {noMovement && <p className="text-red-400 text-sm">No first step detected</p>}
