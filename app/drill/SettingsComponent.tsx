@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 import { DEFAULT_CONFIG, LIMITS, updateConfig } from "./settings";
 import { useConfig } from "./useConfig";
+import { unlockAudio } from "./sprintDrillUtils";
 
 interface Props {
   onClose: () => void;
@@ -86,6 +87,28 @@ export default function SettingsComponent({ onClose }: Props) {
           {config.mode === "DLINE" && (
             <div className="space-y-5">
               <p className="text-[10px] uppercase tracking-widest text-zinc-500">Snap count (random)</p>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-sm text-zinc-200">Hard count</p>
+                  <p className="text-[11px] text-zinc-500 mt-0.5">
+                    Voice yells fake &quot;HUT!&quot; calls. Only the visual snap is live — move on the voice and it&apos;s offside.
+                  </p>
+                </div>
+                <button
+                  role="switch"
+                  aria-checked={config.hardCount}
+                  aria-label="Hard count"
+                  onClick={() => {
+                    unlockAudio();
+                    updateConfig({ hardCount: !config.hardCount });
+                  }}
+                  className={`shrink-0 mt-0.5 w-11 h-6 rounded-full relative transition-colors ${config.hardCount ? "bg-orange-600" : "bg-zinc-700"}`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${config.hardCount ? "translate-x-5" : ""}`}
+                  />
+                </button>
+              </div>
               <Slider
                 label="Earliest snap"
                 display={sec(snapMin)}

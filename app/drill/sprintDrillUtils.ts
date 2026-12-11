@@ -1,4 +1,5 @@
 import { NormalizedLandmark } from "@mediapipe/tasks-vision";
+import { unlockVoice } from "./voice";
 
 export const SPRINT_SEQUENCE = {
   BEEPS: [3000, 4000, 5000],
@@ -21,6 +22,7 @@ const getAudioCtx = (): AudioContext | null => {
 
 /** Wołać z handlera kliknięcia/dotyku, żeby odblokować dźwięk (iOS/Safari). */
 export const unlockAudio = () => {
+  unlockVoice();
   const ctx = getAudioCtx();
   if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
 };

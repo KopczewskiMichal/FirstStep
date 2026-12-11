@@ -20,7 +20,7 @@ export default function HelpComponent({ mode, onClose }: Props) {
       title: "Start",
       body:
         mode === "DLINE"
-          ? "Get into your 3-point stance — the drill starts automatically. Fire off on the visual snap (frame turns green)."
+          ? "Get into your 3-point stance — the drill starts automatically. Fire off on the visual snap (frame turns green). With Hard count on, ignore the voice — only the green flash is the snap."
           : "Get into your set position — after 3 beeps the start signal sounds. Turn sound ON.",
     },
     { title: "Stance check", body: "The card in the top-left grades your stance live and freezes the grade at the moment you get set." },
