@@ -6,6 +6,7 @@ export interface Config {
   playbackSpeed: number;
   mode: DrillMode;
   pre_snap_time_limits: [number, number];
+  hardCount: boolean; // D-line: fałszywe "HUT!" głosem przed wizualnym snapem
 }
 
 const STORAGE_KEY = "drillSettings";
@@ -16,6 +17,7 @@ export const DEFAULT_CONFIG: Config = {
   playbackSpeed: 0.5,
   mode: "DLINE",
   pre_snap_time_limits: [2000, 7000],
+  hardCount: false,
 };
 
 export const LIMITS = {
@@ -46,6 +48,7 @@ const sanitize = (raw: Partial<Config>): Config => {
     playbackSpeed: inRange(c.playbackSpeed, LIMITS.playbackSpeed.min, LIMITS.playbackSpeed.max) ? c.playbackSpeed : DEFAULT_CONFIG.playbackSpeed,
     mode: c.mode === "DLINE" || c.mode === "SPRINT" ? c.mode : DEFAULT_CONFIG.mode,
     pre_snap_time_limits: preSnapOk ? [min, max] : DEFAULT_CONFIG.pre_snap_time_limits,
+    hardCount: typeof c.hardCount === "boolean" ? c.hardCount : DEFAULT_CONFIG.hardCount,
   };
 };
 
