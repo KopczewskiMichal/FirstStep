@@ -1,35 +1,59 @@
-import { getMode } from "./settings";
+"use client";
+import { useEffect } from "react";
+import { DrillMode } from "./settings";
 
 interface Props {
+  mode: DrillMode;
   onClose: () => void;
 }
 
-export default function HelpComponent({ onClose }: Props) {
-  return (
-    <div className="absolute right-0 mt-2 w-64 p-4 bg-zinc-900 border border-zinc-700 rounded-lg shadow-2xl z-50 text-sm">
-      <h3 className="text-blue-400 font-bold mb-2 underline decoration-blue-400/30">
-        QUICK SETUP
-      </h3>
-      <ul className="space-y-3 text-zinc-300">
-        <li>
-          <span className="text-white font-semibold">1. Frame:</span> Position camera to see your <span className="text-blue-200">full body</span> (head to ankles).
-        </li>
-        <li>
-          <span className="text-white font-semibold">2. Start:</span> Drill begins <span className="text-blue-200">automatically</span> once you're in position.
-        </li>
-        {getMode() === "SPRINT" && (
-          <li>
-          <span className="text-white font-semibold">3. Audio:</span> Turn <span className="text-blue-200">sound ON</span> for start signals.
-        </li>
-        )}
-      </ul>
-      <button
-        onClick={onClose}
-        className="mt-4 w-full py-1 bg-zinc-800 hover:bg-zinc-700 rounded text-xs text-zinc-400"
-      >
-        Close
-      </button>
-    </div>
+export default function HelpComponent({ mode, onClose }: Props) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
-  )
+  const steps: { title: string; body: string }[] = [
+    { title: "Camera", body: "Place the phone at hip height, side-on to you, so your whole body (head to ankles) is in frame." },
+    {
+      title: "Start",
+      body:
+        mode === "DLINE"
+          ? "Get into your 3-point stance — the drill starts automatically. Fire off on the visual snap (frame turns green)."
+          : "Get into your set position — after 3 beeps the start signal sounds. Turn sound ON.",
+    },
+    { title: "Stance check", body: "The card in the top-left grades your stance live and freezes the grade at the moment you get set." },
+    { title: "Next rep", body: "After your result, stand up and get set again to start the next rep." },
+  ];
+
+  return (
+    <>
+      <div className="fixed inset-0 z-40 bg-black/40" onClick={onClose} />
+      <section
+        role="dialog"
+        aria-label="Help"
+        className="fixed z-50 top-16 right-2 left-2 sm:left-auto sm:w-80 p-5 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl text-sm"
+      >
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-blue-400 font-bold uppercase tracking-wider text-xs">
+            Quick setup · {mode === "DLINE" ? "D-line" : "Sprint"}
+          </h3>
+          <button onClick={onClose} aria-label="Close" className="text-zinc-400 hover:text-white text-lg leading-none">
+            ✕
+          </button>
+        </div>
+        <ol className="space-y-3 text-zinc-300">
+          {steps.map((s, i) => (
+            <li key={s.title}>
+              <span className="text-white font-semibold">
+                {i + 1}. {s.title}:
+              </span>{" "}
+              {s.body}
+            </li>
+          ))}
+        </ol>
+      </section>
+    </>
+  );
 }

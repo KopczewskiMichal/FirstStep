@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export default function Home() {
   return (
-    <div className="min-h-[calc(100vh-64px)] flex flex-col items-center justify-center bg-black text-white px-4 overflow-hidden relative">
+    <div className="min-h-dvh flex flex-col items-center justify-center bg-black text-white px-4 overflow-hidden relative">
 
       <div className="absolute inset-0 z-0 opacity-20"
         style={{ backgroundImage: 'linear-gradient(#333 1px, transparent 1px), linear-gradient(90deg, #333 1px, transparent 1px)', backgroundSize: '40px 40px' }}>

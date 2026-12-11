@@ -40,6 +40,7 @@ describe("DrillController Integration Tests", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
+    (settings.getTreshold as jest.Mock).mockReturnValue(0.05);
   });
 
   afterEach(() => {
@@ -197,7 +198,6 @@ it("powinien obliczyć reactionTime po wykryciu ruchu w fazie GO", async () => {
     jest.advanceTimersByTime(32);
   });
 
-  // ---> TUTAJ BYŁ BŁĄD! <---
   // Musimy poczekać 1 klatkę BĘDĄC w stanie SET, aby loop wykonał: baselineX.current = hipX
   await act(async () => {
     jest.advanceTimersByTime(32); 
@@ -231,5 +231,69 @@ it("powinien obliczyć reactionTime po wykryciu ruchu w fazie GO", async () => {
 
   sprintSpy.mockRestore();
 });
-});
 
+  it("pokazuje 'No first step detected', gdy po sygnale nie ma ruchu", async () => {
+    let triggerGo: () => void = () => {};
+    const sprintSpy = jest.spyOn(DRILL_STRATEGIES, "SPRINT").mockImplementation((callback) => {
+      triggerGo = callback;
+    });
+    (settings.getMode as jest.Mock).mockReturnValue("SPRINT");
+    const mockLandmarksRef = {
+      current: [[
+        { x: 0.5, y: 0.8, z: 0.1 },
+        { x: 0.5, y: 0.9, z: 0.1 },
+        { x: 0.5, y: 0.95, z: 0.1 }
+      ]] as any
+    };
+
+    render(<DrillController landmarksRef={mockLandmarksRef} startRecordingCommandRef={{ current: jest.fn() }} />);
+    await act(async () => { jest.advanceTimersByTime(64); });
+    await act(async () => { triggerGo(); });
+    await act(async () => { jest.advanceTimersByTime(3500); });
+
+    expect(screen.getByText(/No first step detected/i)).toBeTruthy();
+    sprintSpy.mockRestore();
+  });
+
+  it("nie startuje kolejnego powtórzenia, dopóki zawodnik nie wstanie", async () => {
+    (settings.getMode as jest.Mock).mockReturnValue("DLINE");
+    let triggerGo: () => void = () => {};
+    const dlineSpy = jest.spyOn(DRILL_STRATEGIES, "DLINE").mockImplementation((callback) => {
+      triggerGo = callback;
+    });
+    const mockLandmarksRef = {
+      current: [[
+        { x: 0.5, y: 0.8, z: 0.1 },
+        { x: 0.5, y: 0.9, z: 0.1 },
+        { x: 0.5, y: 0.95, z: 0.1 }
+      ]] as any
+    };
+
+    render(<DrillController landmarksRef={mockLandmarksRef} startRecordingCommandRef={{ current: jest.fn() }} />);
+    await act(async () => { jest.advanceTimersByTime(64); });
+    await act(async () => { triggerGo(); });
+    mockLandmarksRef.current = [[
+      { x: 0.6, y: 0.8, z: 0.1 },
+      { x: 0.5, y: 0.9, z: 0.1 },
+      { x: 0.5, y: 0.95, z: 0.1 }
+    ]] as any;
+    await act(async () => { jest.advanceTimersByTime(200); });
+    expect(dlineSpy).toHaveBeenCalledTimes(1);
+
+    // wstaje (nadgarstek wysoko) i znowu schodzi do stance
+    mockLandmarksRef.current = [[
+      { x: 0.6, y: 0.5, z: 0.1 },
+      { x: 0.6, y: 0.4, z: 0.1 },
+      { x: 0.6, y: 0.95, z: 0.1 }
+    ]] as any;
+    await act(async () => { jest.advanceTimersByTime(64); });
+    mockLandmarksRef.current = [[
+      { x: 0.6, y: 0.8, z: 0.1 },
+      { x: 0.6, y: 0.9, z: 0.1 },
+      { x: 0.6, y: 0.95, z: 0.1 }
+    ]] as any;
+    await act(async () => { jest.advanceTimersByTime(64); });
+    expect(dlineSpy).toHaveBeenCalledTimes(2);
+    dlineSpy.mockRestore();
+  });
+});

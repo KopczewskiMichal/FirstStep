@@ -1,102 +1,168 @@
 "use client";
 import { NormalizedLandmark } from "@mediapipe/tasks-vision";
-import { useState, useEffect, useRef } from "react";
-import { getMode} from "./settings";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { DrillMode, getMode, getTreshold } from "./settings";
 import { footballRoutine, process_football_landmarks } from "./footballDrillUtils";
 import { process_sprint_landmarks, sprintRoutine } from "./sprintDrillUtils";
+import { evaluateStance, StanceResult } from "./stanceCheck";
+
+type Phase = "IDLE" | "SET" | "GO";
 
 interface Props {
   landmarksRef: React.RefObject<NormalizedLandmark[][] | null>;
   startRecordingCommandRef: React.RefObject<() => void>;
+  /** szerokość / wysokość klatki kamery (do kątów w stance checku) */
+  aspectRef?: React.RefObject<number>;
+  /** live = false gdy wynik jest "zamrożony" w momencie wejścia w SET */
+  onStance?: (result: StanceResult | null, live: boolean) => void;
 }
 
-export const DRILL_STRATEGIES = {
-  DLINE: (onGo: () => void) => {
-    footballRoutine(onGo);
-  },
-  SPRINT: (onGo: () => void) => {
-    sprintRoutine(onGo); 
-  }
+/** Rutyna dostaje callback startu i zwraca funkcję anulującą. */
+export const DRILL_STRATEGIES: Record<DrillMode, (onGo: () => void) => (() => void) | void> = {
+  DLINE: (onGo) => footballRoutine(onGo),
+  SPRINT: (onGo) => sprintRoutine(onGo),
 };
 
-export const DrillController = ({
-  landmarksRef,
-  startRecordingCommandRef
-}: Props) => {
-  const [phase, setPhase] = useState<"IDLE" | "SET" | "GO">("IDLE");
+const STANCE_ENTER_DIFF = 0.1; // |kostka.y - nadgarstek.y| poniżej => zawodnik w stance
+const STANCE_EXIT_DIFF = 0.2; // powyżej => wstał, można uzbroić kolejne powtórzenie
+const GO_TIMEOUT_MS = 3000;
+const STANCE_EVAL_INTERVAL_MS = 150;
+
+export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspectRef, onStance }: Props) => {
+  const [phase, setPhaseState] = useState<Phase>("IDLE");
   const [reactionTime, setReactionTime] = useState<number | null>(null);
+  const [noMovement, setNoMovement] = useState(false);
 
+  const phaseRef = useRef<Phase>("IDLE");
+  const armedRef = useRef(true);
   const baselineX = useRef<number | null>(null);
-  const startTime = useRef<number>(0);
-  const rafId = useRef<number>(0);
-
-
-  const loop = () => {
-    const landmarks = landmarksRef.current
-    if (!landmarks || !landmarks[0]) {
-      rafId.current = requestAnimationFrame(loop);
-      return;
-    }
-
-    let hipX, groundWristY, ankleY;
-    switch (getMode()) {
-      case "DLINE":
-        ({ hipX, groundWristY, ankleY } = process_football_landmarks(landmarks));
-        break;
-      case "SPRINT":
-        ({ hipX, groundWristY, ankleY } = process_sprint_landmarks(landmarks));
-        break;
-    }
-
-    const ankleWristYDiff = Math.abs(ankleY - groundWristY);
-    if (phase === "IDLE" && ankleWristYDiff < 0.1) {
-      startDrill();
-    }
-
-    if (phase === "GO" && baselineX.current !== null) {
-      const movement = Math.abs(hipX - baselineX.current);
-      if (movement > 0.05) {
-        const endTime = performance.now();
-        setReactionTime(Math.round(endTime - startTime.current));
-        setPhase("IDLE")
-      }
-    } else if (phase === "SET") {
-      baselineX.current = hipX
-    }
-
-    rafId.current = requestAnimationFrame(loop);
-  };
-
-  const startDrill = () => {
-    const mode = getMode();
-    
-    setPhase("SET");
-    setReactionTime(null);
-
-    DRILL_STRATEGIES[mode](() => {
-      setPhase("GO");
-      startTime.current = performance.now();
-      startRecordingCommandRef.current();
-    });
-  };
-
+  const startTime = useRef(0);
+  const cancelRoutine = useRef<(() => void) | null>(null);
+  const modeRef = useRef<DrillMode | null>(null);
+  const lastStanceEval = useRef(0);
+  const onStanceRef = useRef(onStance);
 
   useEffect(() => {
-    rafId.current = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(rafId.current!);
-  }, [phase]);
+    onStanceRef.current = onStance;
+  });
+
+  const setPhase = useCallback((p: Phase) => {
+    phaseRef.current = p;
+    setPhaseState(p);
+  }, []);
+
+  const resetDrill = useCallback(() => {
+    cancelRoutine.current?.();
+    cancelRoutine.current = null;
+    baselineX.current = null;
+    setPhase("IDLE");
+  }, [setPhase]);
+
+  const startDrill = useCallback(() => {
+    const mode = getMode();
+    setPhase("SET");
+    setReactionTime(null);
+    setNoMovement(false);
+    baselineX.current = null;
+
+    // Zamrażamy ocenę stance'u z momentu wejścia w pozycję.
+    onStanceRef.current?.(evaluateStance(landmarksRef.current, mode, aspectRef?.current ?? 4 / 3), false);
+
+    cancelRoutine.current?.();
+    cancelRoutine.current =
+      DRILL_STRATEGIES[mode](() => {
+        cancelRoutine.current = null;
+        startTime.current = performance.now();
+        setPhase("GO");
+        startRecordingCommandRef.current?.();
+      }) || null;
+  }, [landmarksRef, aspectRef, startRecordingCommandRef, setPhase]);
+
+  useEffect(() => {
+    let rafId = 0;
+
+    const loop = () => {
+      rafId = requestAnimationFrame(loop);
+
+      const mode = getMode(); // z cache w pamięci — tanie
+      if (modeRef.current !== null && modeRef.current !== mode && phaseRef.current !== "IDLE") {
+        resetDrill(); // zmiana trybu w trakcie powtórzenia
+      }
+      modeRef.current = mode;
+
+      const landmarks = landmarksRef.current;
+      if (!landmarks || !landmarks[0]) return;
+
+      let hipX: number, groundWristY: number, ankleY: number;
+      try {
+        ({ hipX, groundWristY, ankleY } =
+          mode === "SPRINT" ? process_sprint_landmarks(landmarks) : process_football_landmarks(landmarks));
+      } catch {
+        return; // niekompletne landmarki
+      }
+
+      const now = performance.now();
+      const phase = phaseRef.current;
+      const ankleWristYDiff = Math.abs(ankleY - groundWristY);
+
+      if (phase === "IDLE") {
+        if (!armedRef.current && ankleWristYDiff > STANCE_EXIT_DIFF) armedRef.current = true;
+
+        if (armedRef.current && now - lastStanceEval.current > STANCE_EVAL_INTERVAL_MS) {
+          lastStanceEval.current = now;
+          onStanceRef.current?.(evaluateStance(landmarks, mode, aspectRef?.current ?? 4 / 3), true);
+        }
+
+        if (armedRef.current && ankleWristYDiff < STANCE_ENTER_DIFF) {
+          armedRef.current = false;
+          startDrill();
+        }
+      } else if (phase === "SET") {
+        baselineX.current = hipX;
+      } else if (phase === "GO") {
+        if (baselineX.current !== null && Math.abs(hipX - baselineX.current) > getTreshold()) {
+          setReactionTime(Math.round(now - startTime.current));
+          setPhase("IDLE");
+        } else if (now - startTime.current > GO_TIMEOUT_MS) {
+          setNoMovement(true);
+          setPhase("IDLE");
+        }
+      }
+    };
+
+    rafId = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(rafId);
+      cancelRoutine.current?.();
+      cancelRoutine.current = null;
+    };
+  }, [landmarksRef, aspectRef, startDrill, resetDrill, setPhase]);
+
+  const mode = modeRef.current ?? "DLINE";
+  const setWord = mode === "SPRINT" ? "SET" : "DOWN!";
+  const goWord = mode === "SPRINT" ? "GO!" : "HUT!";
 
   return (
-    <div className={`mt-8 p-6 rounded-xl border-4 transition-all ${phase === "GO" ? "border-green-500 bg-green-900/20" :
-      phase === "SET" ? "border-yellow-500 bg-yellow-900/20" : "border-zinc-800"
-      }`}>
-      <div className="text-center font-mono">
-        {phase === "IDLE" && <p className="...">Set up in stance to start</p>}
-        {phase === "SET" && <p className="...">DOWN!</p>}
-        {phase === "GO" && <p className="...">HAT!</p>}
-        {reactionTime && <p className="text-blue-400 text-6xl">{reactionTime}ms</p>}
-      </div>
-      {(phase === "IDLE" && process.env.NODE_ENV === 'development') && <button className="text-lime-200" onClick={() => { startDrill(); setTimeout(() => { setReactionTime(99); setPhase("IDLE") }, 6500); }}>Mock Start Drill</button>}
+    <div
+      className={`px-6 py-3 rounded-xl border-2 transition-colors min-w-[220px] text-center font-mono ${
+        phase === "GO" ? "border-green-500 bg-green-900/20" : phase === "SET" ? "border-yellow-500 bg-yellow-900/20" : "border-zinc-800"
+      }`}
+    >
+      {phase === "IDLE" && reactionTime === null && !noMovement && (
+        <p className="text-zinc-400 text-sm">Get into your stance to start</p>
+      )}
+      {phase === "SET" && <p className="text-yellow-400 text-2xl font-black">{setWord}</p>}
+      {phase === "GO" && <p className="text-green-400 text-2xl font-black">{goWord}</p>}
+      {reactionTime !== null && <p className="text-blue-400 text-5xl font-black">{reactionTime}ms</p>}
+      {noMovement && <p className="text-red-400 text-sm">No first step detected</p>}
+      {phase === "IDLE" && (reactionTime !== null || noMovement) && (
+        <p className="text-zinc-500 text-xs mt-1">Stand up, then get set again</p>
+      )}
+      {phase === "IDLE" && process.env.NODE_ENV === "development" && (
+        <button className="text-lime-200 text-xs mt-2" onClick={startDrill}>
+          Mock Start Drill
+        </button>
+      )}
     </div>
   );
 };
