@@ -1,33 +1,56 @@
 import { NormalizedLandmark } from "@mediapipe/tasks-vision";
 
 export const SPRINT_SEQUENCE = {
-  PREP_TIME: 3000,
-  BEEP_1: 4000,
-  BEEP_2: 5000,
-  BEEP_3: 6000,
-  GUN_SHOT: 7000
+  BEEPS: [3000, 4000, 5000],
+  GUN_SHOT: 6000,
+};
+
+// Jeden współdzielony AudioContext — przeglądarki limitują liczbę kontekstów,
+// a iOS gra dźwięk tylko z kontekstu odblokowanego gestem użytkownika.
+let audioCtx: AudioContext | null = null;
+
+const getAudioCtx = (): AudioContext | null => {
+  if (typeof window === "undefined") return null;
+  if (!audioCtx) {
+    const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    audioCtx = new Ctor();
+  }
+  return audioCtx;
+};
+
+/** Wołać z handlera kliknięcia/dotyku, żeby odblokować dźwięk (iOS/Safari). */
+export const unlockAudio = () => {
+  const ctx = getAudioCtx();
+  if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
 };
 
 const playImpactBeep = (isFinal: boolean) => {
-  const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
+  const t = ctx.currentTime;
 
-  osc.type = "sawtooth"; 
-  
-  osc.frequency.setValueAtTime(isFinal ? 600 : 300, ctx.currentTime);
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(isFinal ? 600 : 300, t);
 
-  gain.gain.setValueAtTime(0, ctx.currentTime);
-  gain.gain.linearRampToValueAtTime(1.0, ctx.currentTime + 0.005); 
-  
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(1.0, t + 0.005);
   const decayTime = isFinal ? 0.8 : 0.3;
-  gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + decayTime);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + decayTime);
 
   osc.connect(gain);
   gain.connect(ctx.destination);
+  osc.onended = () => {
+    osc.disconnect();
+    gain.disconnect();
+  };
 
-  osc.start();
-  osc.stop(ctx.currentTime + decayTime + 0.1);
+  osc.start(t);
+  osc.stop(t + decayTime + 0.1);
 };
 
 export function process_sprint_landmarks(landmarks: NormalizedLandmark[][]) {
@@ -38,15 +61,14 @@ export function process_sprint_landmarks(landmarks: NormalizedLandmark[][]) {
   return { hipX, groundWristY, ankleY };
 }
 
-export const sprintRoutine = (onGo: () => void) => {
-  // 3 sekundy na ustawienie się, potem 3 piknięcia co sekundę
-[3000, 4000, 5000].forEach((delay) => {
-  setTimeout(() => playImpactBeep(false), delay);
-});
-
-setTimeout(() => {
-  playImpactBeep(true); // To jest to uderzenie na start
-  onGo();
-}, 6000);
+/** 3 s na ustawienie się, 3 piknięcia co sekundę, potem start. Zwraca funkcję anulującą. */
+export const sprintRoutine = (onGo: () => void): (() => void) => {
+  const ids = SPRINT_SEQUENCE.BEEPS.map((delay) => setTimeout(() => playImpactBeep(false), delay));
+  ids.push(
+    setTimeout(() => {
+      playImpactBeep(true);
+      onGo();
+    }, SPRINT_SEQUENCE.GUN_SHOT)
+  );
+  return () => ids.forEach(clearTimeout);
 };
-

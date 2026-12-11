@@ -10,7 +10,12 @@ export function process_football_landmarks(landmarks: NormalizedLandmark[][]) {
   return { hipX, groundWristY, ankleY };
 }
 
-export const footballRoutine = (onGo: () => void): void => {
-  const preSnapTime = getPreSnapTimeLimits();
-  setTimeout(onGo, preSnapTime[0] + (Math.random() * preSnapTime[1] - preSnapTime[0]));
-}
+/** Losowe opóźnienie snapu z przedziału [min, max]. */
+export const randomSnapDelay = ([min, max]: [number, number], rand = Math.random()) =>
+  min + rand * (max - min);
+
+/** Odpala onGo po losowym czasie. Zwraca funkcję anulującą. */
+export const footballRoutine = (onGo: () => void): (() => void) => {
+  const id = setTimeout(onGo, randomSnapDelay(getPreSnapTimeLimits()));
+  return () => clearTimeout(id);
+};
