@@ -6,7 +6,7 @@ import { footballRoutine, process_football_landmarks } from "./footballDrillUtil
 import { process_sprint_landmarks, sprintRoutine } from "./sprintDrillUtils";
 import { evaluateStance, StanceResult } from "./stanceCheck";
 
-type Phase = "IDLE" | "SET" | "GO";
+export type Phase = "IDLE" | "SET" | "GO";
 
 interface Props {
   landmarksRef: React.RefObject<NormalizedLandmark[][] | null>;
@@ -15,7 +15,12 @@ interface Props {
   aspectRef?: React.RefObject<number>;
   /** live = false gdy wynik jest "zamrożony" w momencie wejścia w SET */
   onStance?: (result: StanceResult | null, live: boolean) => void;
+  onPhaseChange?: (phase: Phase) => void;
+  /** wynik powtórzenia: czas reakcji w ms albo rodzaj nieudanej próby */
+  onResult?: (r: RepResult) => void;
 }
+
+export type RepResult = { kind: "ok"; ms: number } | { kind: "falseStart" } | { kind: "noMovement" };
 
 /** Rutyna dostaje callback startu i zwraca funkcję anulującą. */
 export const DRILL_STRATEGIES: Record<DrillMode, (onGo: () => void) => (() => void) | void> = {
@@ -29,7 +34,7 @@ const GO_TIMEOUT_MS = 3000;
 const STANCE_EVAL_INTERVAL_MS = 150;
 const SET_SETTLE_MS = 400; // czas na ustabilizowanie się po zejściu do pozycji
 
-export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspectRef, onStance }: Props) => {
+export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspectRef, onStance, onPhaseChange, onResult }: Props) => {
   const [phase, setPhaseState] = useState<Phase>("IDLE");
   const [reactionTime, setReactionTime] = useState<number | null>(null);
   const [noMovement, setNoMovement] = useState(false);
@@ -45,14 +50,19 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
   const modeRef = useRef<DrillMode | null>(null);
   const lastStanceEval = useRef(0);
   const onStanceRef = useRef(onStance);
+  const onPhaseRef = useRef(onPhaseChange);
+  const onResultRef = useRef(onResult);
 
   useEffect(() => {
     onStanceRef.current = onStance;
+    onPhaseRef.current = onPhaseChange;
+    onResultRef.current = onResult;
   });
 
   const setPhase = useCallback((p: Phase) => {
     phaseRef.current = p;
     setPhaseState(p);
+    onPhaseRef.current?.(p);
   }, []);
 
   const resetDrill = useCallback(() => {
@@ -132,16 +142,20 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
           cancelRoutine.current?.();
           cancelRoutine.current = null;
           setFalseStart(true);
+          onResultRef.current?.({ kind: "falseStart" });
           setPhase("IDLE");
           return;
         }
         baselineX.current = hipX;
       } else if (phase === "GO") {
         if (baselineX.current !== null && Math.abs(hipX - baselineX.current) > getTreshold()) {
-          setReactionTime(Math.round(now - startTime.current));
+          const ms = Math.round(now - startTime.current);
+          setReactionTime(ms);
+          onResultRef.current?.({ kind: "ok", ms });
           setPhase("IDLE");
         } else if (now - startTime.current > GO_TIMEOUT_MS) {
           setNoMovement(true);
+          onResultRef.current?.({ kind: "noMovement" });
           setPhase("IDLE");
         }
       }
@@ -152,6 +166,7 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
       cancelAnimationFrame(rafId);
       cancelRoutine.current?.();
       cancelRoutine.current = null;
+      onPhaseRef.current?.("IDLE");
     };
   }, [landmarksRef, aspectRef, startDrill, resetDrill, setPhase]);
 
