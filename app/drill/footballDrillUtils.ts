@@ -39,7 +39,7 @@ export function planHardCount(snapDelay: number, rand: () => number = Math.rando
     // zostawiamy miejsce na pozostałe okrzyki
     const remaining = count - i - 1;
     const maxHere = Math.max(earliest, latest - remaining * MIN_GAP_MS);
-    const t = Math.round(earliest + rand() * (maxHere - earliest));
+    const t = Math.floor(earliest + rand() * (maxHere - earliest));
     times.push(t);
     earliest = t + MIN_GAP_MS;
   }
