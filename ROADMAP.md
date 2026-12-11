@@ -18,9 +18,9 @@ Status: ✅ done · 🚧 in progress · ⏭ next · 💡 idea
 - ✅ Persist rep history across sessions (localStorage) + CSV export
 
 ## v0.12 — Better measurement
-- ⏭ Split metrics: **reaction** (signal → first hip movement) and **get-off** (time to travel e.g. 0.3 torso lengths) — "first step quickness"
+- ✅ Split metrics: **reaction** (signal → first hip movement) and **get-off** (time to travel e.g. 0.3 torso lengths) — "first step quickness"
 - ⏭ Get-off angle check (D-line): first step low and forward, hips not popping up
-- ⏭ Stance snapshot saved with each rep (stance score next to reaction time)
+- ✅ Stance snapshot saved with each rep (stance score next to reaction time)
 - ⏭ Tune `STANCE_RULES` on real footage (owner's reps) — add a "debug: dump landmarks" button to collect samples
 
 ## v0.13 — Training modes

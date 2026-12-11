@@ -20,7 +20,7 @@ interface Props {
   onResult?: (r: RepResult) => void;
 }
 
-export type RepResult = { kind: "ok"; ms: number } | { kind: "falseStart" } | { kind: "noMovement" };
+export type RepResult = { kind: "ok"; ms: number; getOffMs?: number; stance?: number } | { kind: "falseStart" } | { kind: "noMovement" };
 
 /** Rutyna dostaje callback startu i zwraca funkcję anulującą. */
 export const DRILL_STRATEGIES: Record<DrillMode, (onGo: () => void) => (() => void) | void> = {
@@ -32,11 +32,27 @@ const STANCE_ENTER_DIFF = 0.1; // |kostka.y - nadgarstek.y| poniżej => zawodnik
 const STANCE_EXIT_DIFF = 0.2; // powyżej => wstał, można uzbroić kolejne powtórzenie
 const GO_TIMEOUT_MS = 3000;
 const STANCE_EVAL_INTERVAL_MS = 150;
-const SET_SETTLE_MS = 400; // czas na ustabilizowanie się po zejściu do pozycji
+const SET_SETTLE_MS = 400;
+const GETOFF_TORSO_FRACTION = 0.5; // get-off = czas od pierwszego ruchu do przejścia bioder o pół tułowia
+const GETOFF_TIMEOUT_MS = 1500;
+
+/** Długość tułowia w jednostkach x (znormalizowanych), null gdy brak punktów. */
+export const torsoLengthX = (lm: NormalizedLandmark[] | undefined, aspect: number): number | null => {
+  const s1 = lm?.[11], s2 = lm?.[12], h1 = lm?.[23], h2 = lm?.[24];
+  if (!s1 || !s2 || !h1 || !h2) return null;
+  const dx = ((s1.x + s2.x) / 2 - (h1.x + h2.x) / 2) * aspect;
+  const dy = (s1.y + s2.y) / 2 - (h1.y + h2.y) / 2;
+  return Math.hypot(dx, dy) / aspect;
+}; // czas na ustabilizowanie się po zejściu do pozycji
 
 export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspectRef, onStance, onPhaseChange, onResult }: Props) => {
   const [phase, setPhaseState] = useState<Phase>("IDLE");
   const [reactionTime, setReactionTime] = useState<number | null>(null);
+  const [getOffTime, setGetOffTime] = useState<number | null>(null);
+  const reactionRef = useRef<number | null>(null);
+  const firstMoveAt = useRef(0);
+  const getOffDist = useRef(0.1);
+  const stanceScore = useRef<number | undefined>(undefined);
   const [noMovement, setNoMovement] = useState(false);
   const [falseStart, setFalseStart] = useState(false);
   const setStartedAt = useRef(0);
@@ -77,6 +93,8 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
     const mode = getMode();
     setPhase("SET");
     setReactionTime(null);
+    setGetOffTime(null);
+    reactionRef.current = null;
     setNoMovement(false);
     setFalseStart(false);
     baselineX.current = null;
@@ -84,7 +102,12 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
     setStartedAt.current = performance.now();
 
     // Zamrażamy ocenę stance'u z momentu wejścia w pozycję.
-    onStanceRef.current?.(evaluateStance(landmarksRef.current, mode, aspectRef?.current ?? 4 / 3), false);
+    const aspect = aspectRef?.current ?? 4 / 3;
+    const snap = evaluateStance(landmarksRef.current, mode, aspect);
+    stanceScore.current = snap.visible ? Math.round((snap.passed / snap.total) * 100) : undefined;
+    onStanceRef.current?.(snap, false);
+    const torso = torsoLengthX(landmarksRef.current?.[0], aspect);
+    getOffDist.current = torso ? torso * GETOFF_TORSO_FRACTION : getTreshold() * 1.5;
 
     cancelRoutine.current?.();
     cancelRoutine.current =
@@ -150,14 +173,22 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
         }
         baselineX.current = hipX;
       } else if (phase === "GO") {
-        if (baselineX.current !== null && Math.abs(hipX - baselineX.current) > getTreshold()) {
-          const ms = Math.round(now - startTime.current);
-          setReactionTime(ms);
-          onResultRef.current?.({ kind: "ok", ms });
-          setPhase("IDLE");
-        } else if (now - startTime.current > GO_TIMEOUT_MS) {
-          setNoMovement(true);
-          onResultRef.current?.({ kind: "noMovement" });
+        const travel = baselineX.current === null ? 0 : Math.abs(hipX - baselineX.current);
+        if (reactionRef.current === null) {
+          if (travel > getTreshold()) {
+            reactionRef.current = Math.round(now - startTime.current);
+            firstMoveAt.current = now;
+            setReactionTime(reactionRef.current);
+          } else if (now - startTime.current > GO_TIMEOUT_MS) {
+            setNoMovement(true);
+            onResultRef.current?.({ kind: "noMovement" });
+            setPhase("IDLE");
+          }
+        } else if (travel >= getOffDist.current || now - firstMoveAt.current > GETOFF_TIMEOUT_MS) {
+          const reached = travel >= getOffDist.current;
+          const getOffMs = reached ? Math.round(now - firstMoveAt.current) : undefined;
+          setGetOffTime(getOffMs ?? null);
+          onResultRef.current?.({ kind: "ok", ms: reactionRef.current, getOffMs, stance: stanceScore.current });
           setPhase("IDLE");
         }
       }
@@ -187,6 +218,11 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
       {phase === "SET" && <p className="text-yellow-400 text-2xl font-black">{setWord}</p>}
       {phase === "GO" && <p className="text-green-400 text-2xl font-black">{goWord}</p>}
       {reactionTime !== null && <p className="text-blue-400 text-5xl font-black">{reactionTime}ms</p>}
+      {reactionTime !== null && (
+        <p className="text-zinc-400 text-xs mt-1">
+          reaction{getOffTime !== null && <> · get-off <b className="text-white">{getOffTime}</b> ms</>}
+        </p>
+      )}
       {noMovement && <p className="text-red-400 text-sm">No first step detected</p>}
       {falseStart && <p className="text-red-500 text-3xl font-black">{mode === "SPRINT" ? "FALSE START" : "OFFSIDE"}</p>}
       {phase === "IDLE" && (reactionTime !== null || noMovement || falseStart) && (

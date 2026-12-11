@@ -1,5 +1,5 @@
 import { render, act, screen } from "@testing-library/react";
-import { DRILL_STRATEGIES, DrillController } from "./DrillController";
+import { DRILL_STRATEGIES, DrillController, torsoLengthX } from "./DrillController";
 import * as settings from "./settings";
 import * as footballUtils from "./footballDrillUtils";
 import * as sprintUtils from "./sprintDrillUtils";
@@ -226,7 +226,7 @@ it("powinien obliczyć reactionTime po wykryciu ruchu w fazie GO", async () => {
   });
 
   // 6. Sprawdzamy czy pokazał się wynik w milisekundach
-  const result = screen.getByText(/[0-9]+/);
+  const result = screen.getByText(/^\d+ms$/);
   expect(result).toBeTruthy();
 
   sprintSpy.mockRestore();
@@ -321,5 +321,15 @@ it("powinien obliczyć reactionTime po wykryciu ruchu w fazie GO", async () => {
     expect(cancel).toHaveBeenCalled();
     expect(screen.getByText("FALSE START")).toBeTruthy();
     sprintSpy.mockRestore();
+  });
+});
+
+describe("torsoLengthX", () => {
+  it("liczy długość tułowia w jednostkach x", () => {
+    const lm: any[] = [];
+    lm[11] = { x: 0.5, y: 0.3 }; lm[12] = { x: 0.5, y: 0.3 };
+    lm[23] = { x: 0.5, y: 0.6 }; lm[24] = { x: 0.5, y: 0.6 };
+    expect(torsoLengthX(lm, 4 / 3)).toBeCloseTo(0.3 / (4 / 3));
+    expect(torsoLengthX([] as any, 4 / 3)).toBeNull();
   });
 });
