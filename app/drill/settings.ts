@@ -1,79 +1,105 @@
+export type DrillMode = "DLINE" | "SPRINT";
+
 export interface Config {
-  treshold: number;
+  treshold: number; // hip movement (fraction of frame width) that counts as "first step"
   recordingDuration: number; // 0 -> brak nagrywania
   playbackSpeed: number;
-  mode: "DLINE" | "SPRINT";
+  mode: DrillMode;
   pre_snap_time_limits: [number, number];
 }
 
-const DEFAULT_CONFIG: Config = {
+const STORAGE_KEY = "drillSettings";
+
+export const DEFAULT_CONFIG: Config = {
   treshold: 0.05,
   recordingDuration: 3000,
   playbackSpeed: 0.5,
   mode: "DLINE",
   pre_snap_time_limits: [2000, 7000],
-}
+};
 
-export const initSettings = () => {
-  if (!localStorage.getItem("drillSettings")) {
-    localStorage.setItem("drillSettings", JSON.stringify(DEFAULT_CONFIG));
-    return DEFAULT_CONFIG;
-  }
-}
+export const LIMITS = {
+  treshold: { min: 0.01, max: 0.3 },
+  recordingDuration: { min: 0, max: 10_000 },
+  playbackSpeed: { min: 0.1, max: 2.0 },
+  preSnap: { min: 500, max: 15_000 },
+} as const;
 
-export const getConfig = (): Config => {
-  const saved = localStorage.getItem("drillSettings");
-  if (!saved) {
-    initSettings();
-    return DEFAULT_CONFIG;
-  }
-  
+// Config trzymamy w pamięci — localStorage czytamy raz, zapisujemy tylko przy zmianie.
+// Wcześniej getConfig() robił getItem + JSON.parse + setItem przy KAŻDYM wywołaniu,
+// a DrillController wołał go co klatkę.
+let cache: Config | null = null;
+const listeners = new Set<() => void>();
+
+const hasStorage = () => typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+
+const sanitize = (raw: Partial<Config>): Config => {
+  const c = { ...DEFAULT_CONFIG, ...raw };
+  const inRange = (v: unknown, min: number, max: number) => typeof v === "number" && v >= min && v <= max;
+
+  const [min, max] = Array.isArray(c.pre_snap_time_limits) ? c.pre_snap_time_limits : DEFAULT_CONFIG.pre_snap_time_limits;
+  const preSnapOk = inRange(min, LIMITS.preSnap.min, LIMITS.preSnap.max) && inRange(max, LIMITS.preSnap.min, LIMITS.preSnap.max) && min <= max;
+
+  return {
+    treshold: inRange(c.treshold, LIMITS.treshold.min, LIMITS.treshold.max) ? c.treshold : DEFAULT_CONFIG.treshold,
+    recordingDuration: inRange(c.recordingDuration, LIMITS.recordingDuration.min, LIMITS.recordingDuration.max) ? c.recordingDuration : DEFAULT_CONFIG.recordingDuration,
+    playbackSpeed: inRange(c.playbackSpeed, LIMITS.playbackSpeed.min, LIMITS.playbackSpeed.max) ? c.playbackSpeed : DEFAULT_CONFIG.playbackSpeed,
+    mode: c.mode === "DLINE" || c.mode === "SPRINT" ? c.mode : DEFAULT_CONFIG.mode,
+    pre_snap_time_limits: preSnapOk ? [min, max] : DEFAULT_CONFIG.pre_snap_time_limits,
+  };
+};
+
+const load = (): Config => {
+  if (!hasStorage()) return DEFAULT_CONFIG;
   try {
-    const parsed = JSON.parse(saved) as Config;
-    const config = { ...DEFAULT_CONFIG, ...parsed }; // Uzupełni brakujące pola domyślnymi wartościami
-    if (config !== parsed) {
-      localStorage.setItem("drillSettings", JSON.stringify(config));
-    }
-    return config;
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved ? sanitize(JSON.parse(saved)) : DEFAULT_CONFIG;
   } catch (error) {
     console.error("Error parsing saved settings:", error);
     return DEFAULT_CONFIG;
-
   }
-}
+};
 
-export const getTreshold = () => {
-  const config = getConfig();
-  return 0.01 < config.treshold && config.treshold < 0.3 ? config.treshold : DEFAULT_CONFIG.treshold;
-}
-
-export const getRecordingDuration = () => {
-  const config = getConfig();
-  return config.recordingDuration <= 10_000 ? config.recordingDuration : DEFAULT_CONFIG.recordingDuration;
-}
-  
-export const getPlaybackSpeed = () => {
-  const config = getConfig();
-  return config.playbackSpeed >= 0.1 && config.playbackSpeed <= 2.0 ? config.playbackSpeed : DEFAULT_CONFIG.playbackSpeed;
-}
-
-export const getMode = () => {
-  const config = getConfig();
-  return config.mode === "DLINE" || config.mode === "SPRINT" ? config.mode : DEFAULT_CONFIG.mode;
-}
-
-export const getPreSnapTimeLimits = () => {
-  const config = getConfig();
-  const [min, max] = config.pre_snap_time_limits;
-  if (0 < min && min < max && max <= 15_000) {
-    return [min, max] as [number, number];
-  } else {
-    return DEFAULT_CONFIG.pre_snap_time_limits;
+const persist = (config: Config) => {
+  if (!hasStorage()) return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // tryb prywatny / brak miejsca — ustawienia działają w pamięci
   }
-}
+};
+
+export const initSettings = () => {
+  cache = load();
+  persist(cache);
+  return cache;
+};
+
+export const getConfig = (): Config => {
+  if (!cache) cache = load();
+  return cache;
+};
+
+export const getTreshold = () => getConfig().treshold;
+export const getRecordingDuration = () => getConfig().recordingDuration;
+export const getPlaybackSpeed = () => getConfig().playbackSpeed;
+export const getMode = () => getConfig().mode;
+export const getPreSnapTimeLimits = () => getConfig().pre_snap_time_limits;
 
 export const updateConfig = (changes: Partial<Config>) => {
-  const current = getConfig();
-  const updated = { ...current, ...changes };
-  localStorage.setItem("drillSettings", JSON.stringify(updated));
-}
+  cache = sanitize({ ...getConfig(), ...changes });
+  persist(cache);
+  listeners.forEach((l) => l());
+};
+
+export const subscribeConfig = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+/** Tylko do testów. */
+export const __resetSettingsCache = () => {
+  cache = null;
+};
