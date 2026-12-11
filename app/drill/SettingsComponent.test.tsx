@@ -1,81 +1,72 @@
-import React from 'react';
+import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
-import '@testing-library/jest-dom'; 
+import "@testing-library/jest-dom";
 import SettingsComponent from "./SettingsComponent";
 import * as settingsUtils from "./settings";
+import { useConfig } from "./useConfig";
 
-// 1. Mockujemy moduł settings, żeby przejąć kontrolę nad localStorage
 jest.mock("./settings", () => ({
-  getConfig: jest.fn(() => ({
-    treshold: 0.1,
-    recordingDuration: 3000,
-    playbackSpeed: 1.0,
-    mode: "DLINE"
-  })),
-  updateConfig: jest.fn()
+  ...jest.requireActual("./settings"),
+  updateConfig: jest.fn(),
 }));
+jest.mock("./useConfig", () => ({ useConfig: jest.fn() }));
+
+const baseConfig = {
+  treshold: 0.1,
+  recordingDuration: 3000,
+  playbackSpeed: 1.0,
+  mode: "DLINE",
+  pre_snap_time_limits: [2000, 7000],
+};
 
 describe("SettingsComponent - Unit Tests", () => {
   const mockOnClose = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
+    (useConfig as jest.Mock).mockReturnValue(baseConfig);
   });
 
-  it("powinien zmieniać kolor trybu po kliknięciu i wywołać updateConfig", () => {
+  it("pokazuje czytelne wartości", () => {
     render(<SettingsComponent onClose={mockOnClose} />);
-
-    const footballBtn = screen.getByText(/FOOTBALL/i);
-    const sprintBtn = screen.getByText(/SPRINT/i);
-
-    // Na starcie Football jest pomarańczowy (z mocka)
-    (expect(footballBtn) as any).toHaveClass('bg-orange-600');
-
-    // Klikamy SPRINT
-    fireEvent.click(sprintBtn);
-
-    // Sprawdzamy kolory (UI re-render)
-    (expect(sprintBtn) as any).toHaveClass('bg-orange-600');
-    (expect(footballBtn) as any).not.toHaveClass('bg-orange-600');
-
-    // Sprawdzamy czy poszło do localStorage (funkcja updateConfig)
-    expect(settingsUtils.updateConfig).toHaveBeenCalledWith({ mode: "SPRINT" });
+    expect(screen.getByText("10%")).toBeInTheDocument();
+    expect(screen.getByText("3.0 s")).toBeInTheDocument();
+    expect(screen.getByText("1×")).toBeInTheDocument();
+    expect(screen.getByText("2.0 s")).toBeInTheDocument();
+    expect(screen.getByText("7.0 s")).toBeInTheDocument();
   });
 
-  it("powinien aktualizować treshold (Sensitivity) i widok po zmianie suwaka", () => {
+  it("aktualizuje treshold po zmianie suwaka", () => {
     render(<SettingsComponent onClose={mockOnClose} />);
-
-    // Szukamy suwaka po wartości lub labelu. Najbezpieczniej po roli slider.
-    const sliders = screen.getAllByRole('slider');
-    const thresholdSlider = sliders[0]; // Sensitivity
-
-    fireEvent.change(thresholdSlider, { target: { value: '0.25' } });
-
-    // Czy UI wyświetla nową wartość?
-    (expect(screen.getByText('0.25')) as any).toBeInTheDocument();
-    
-    // Czy zapisało do localStorage?
+    const sliders = screen.getAllByRole("slider");
+    fireEvent.change(sliders[0], { target: { value: "0.25" } });
     expect(settingsUtils.updateConfig).toHaveBeenCalledWith({ treshold: 0.25 });
   });
 
-  it("powinien aktualizować Recording Duration", () => {
+  it("aktualizuje Recording length", () => {
     render(<SettingsComponent onClose={mockOnClose} />);
-
-    const sliders = screen.getAllByRole('slider');
-    const durationSlider = sliders[1]; // Duration
-
-    fireEvent.change(durationSlider, { target: { value: '5000' } });
-
-    (expect(screen.getByText('5000')) as any).toBeInTheDocument();
+    const slider = screen.getByLabelText(/Recording length/i);
+    fireEvent.change(slider, { target: { value: "5000" } });
     expect(settingsUtils.updateConfig).toHaveBeenCalledWith({ recordingDuration: 5000 });
   });
 
-  it("powinien wywołać onClose po kliknięciu przycisku Close", () => {
+  it("pilnuje, żeby earliest snap <= latest snap", () => {
     render(<SettingsComponent onClose={mockOnClose} />);
-    
-    const closeBtn = screen.getByText(/Close/i);
-    fireEvent.click(closeBtn);
+    fireEvent.change(screen.getByLabelText(/Earliest snap/i), { target: { value: "9000" } });
+    expect(settingsUtils.updateConfig).toHaveBeenCalledWith({ pre_snap_time_limits: [9000, 9000] });
+  });
 
-    expect(mockOnClose).toHaveBeenCalledTimes(1);
+  it("ukrywa ustawienia snapu w trybie SPRINT", () => {
+    (useConfig as jest.Mock).mockReturnValue({ ...baseConfig, mode: "SPRINT" });
+    render(<SettingsComponent onClose={mockOnClose} />);
+    expect(screen.queryByText(/Earliest snap/i)).not.toBeInTheDocument();
+  });
+
+  it("zamyka się przyciskiem, kliknięciem obok i klawiszem Esc", () => {
+    render(<SettingsComponent onClose={mockOnClose} />);
+    fireEvent.click(screen.getByLabelText("Close"));
+    fireEvent.click(screen.getByTestId("settings-backdrop"));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(mockOnClose).toHaveBeenCalledTimes(3);
   });
 });
