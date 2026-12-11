@@ -11,6 +11,8 @@ interface Props {
   isActive: boolean;
   onClosePlayback?: () => void;
   overlay?: ReactNode;
+  /** obramowanie/błysk widoczny z daleka: set = żółty, go = zielony (snap) */
+  flash?: "set" | "go" | null;
 }
 
 export default function DisplayVideoComponent({
@@ -22,6 +24,7 @@ export default function DisplayVideoComponent({
   isActive,
   onClosePlayback,
   overlay,
+  flash,
 }: Props) {
   const hasPlayback = !!playbackVideoUrl;
 
@@ -85,6 +88,15 @@ export default function DisplayVideoComponent({
           className="absolute inset-0 w-full h-full object-contain pointer-events-none -scale-x-100"
         />
       </div>
+
+      {flash && (
+        <div
+          aria-hidden
+          className={`absolute inset-0 z-40 pointer-events-none transition-colors duration-75 ${
+            flash === "go" ? "border-[12px] border-green-500 bg-green-500/25" : "border-4 border-yellow-500/70"
+          }`}
+        />
+      )}
 
       {overlay && <div className="absolute top-3 left-3 z-30 pointer-events-none">{overlay}</div>}
     </div>

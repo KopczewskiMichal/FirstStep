@@ -1,4 +1,4 @@
-import { render, act, screen, fireEvent } from "@testing-library/react";
+import { render, act, screen } from "@testing-library/react";
 import { DRILL_STRATEGIES, DrillController } from "./DrillController";
 import * as settings from "./settings";
 import * as footballUtils from "./footballDrillUtils";
@@ -295,5 +295,31 @@ it("powinien obliczyć reactionTime po wykryciu ruchu w fazie GO", async () => {
     await act(async () => { jest.advanceTimersByTime(64); });
     expect(dlineSpy).toHaveBeenCalledTimes(2);
     dlineSpy.mockRestore();
+  });
+
+  it("wykrywa falstart: ruch bioder w fazie SET anuluje rutynę", async () => {
+    const cancel = jest.fn();
+    const sprintSpy = jest.spyOn(DRILL_STRATEGIES, "SPRINT").mockImplementation(() => cancel);
+    (settings.getMode as jest.Mock).mockReturnValue("SPRINT");
+    const mockLandmarksRef = {
+      current: [[
+        { x: 0.5, y: 0.8, z: 0.1 },
+        { x: 0.5, y: 0.9, z: 0.1 },
+        { x: 0.5, y: 0.95, z: 0.1 }
+      ]] as any
+    };
+
+    render(<DrillController landmarksRef={mockLandmarksRef} startRecordingCommandRef={{ current: jest.fn() }} />);
+    await act(async () => { jest.advanceTimersByTime(600); }); // wszedł w SET i się ustabilizował
+    mockLandmarksRef.current = [[
+      { x: 0.6, y: 0.8, z: 0.1 },
+      { x: 0.5, y: 0.9, z: 0.1 },
+      { x: 0.5, y: 0.95, z: 0.1 }
+    ]] as any;
+    await act(async () => { jest.advanceTimersByTime(64); });
+
+    expect(cancel).toHaveBeenCalled();
+    expect(screen.getByText("FALSE START")).toBeTruthy();
+    sprintSpy.mockRestore();
   });
 });

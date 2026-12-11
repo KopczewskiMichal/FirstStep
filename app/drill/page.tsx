@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import { PoseLandmarker, FilesetResolver, DrawingUtils, NormalizedLandmark } from "@mediapipe/tasks-vision";
-import { DrillController } from "./DrillController";
+import { DrillController, Phase, RepResult } from "./DrillController";
+import SessionStatsComponent from "./SessionStatsComponent";
 import { getRecordingDuration, initSettings, updateConfig } from "./settings";
 import { useConfig } from "./useConfig";
 import { unlockAudio } from "./sprintDrillUtils";
@@ -43,7 +44,33 @@ export default function DrillPage() {
   const [panel, setPanel] = useState<Panel>(null);
   const [stance, setStance] = useState<{ result: StanceResult | null; live: boolean }>({ result: null, live: true });
 
+  const [drillPhase, setDrillPhase] = useState<Phase>("IDLE");
+  const [reps, setReps] = useState<RepResult[]>([]);
+
   const config = useConfig();
+
+  // Telefon nie może się wygasić w trakcie treningu (Screen Wake Lock API).
+  useEffect(() => {
+    if (!isActive || typeof navigator === "undefined" || !("wakeLock" in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let released = false;
+    const acquire = async () => {
+      try {
+        lock = await navigator.wakeLock.request("screen");
+        if (released) lock.release().catch(() => {});
+      } catch {
+        // brak uprawnień / niski poziom baterii — trudno
+      }
+    };
+    const onVisible = () => document.visibilityState === "visible" && acquire();
+    acquire();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      released = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      lock?.release().catch(() => {});
+    };
+  }, [isActive]);
 
   // --- Model (raz) ---
   useEffect(() => {
@@ -164,13 +191,15 @@ export default function DrillPage() {
       };
     })();
 
+    const videoEl = videoRef.current;
+    const canvasEl = canvasRef.current;
+
     return () => {
       stopped = true;
       cancelAnimationFrame(rafId);
       stream?.getTracks().forEach((t) => t.stop());
-      if (videoRef.current) videoRef.current.srcObject = null;
-      const canvas = canvasRef.current;
-      canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+      if (videoEl) videoEl.srcObject = null;
+      canvasEl?.getContext("2d")?.clearRect(0, 0, canvasEl.width, canvasEl.height);
       landmarksRef.current = null;
     };
   }, [isActive, modelReady]);
@@ -221,6 +250,8 @@ export default function DrillPage() {
   const handleStance = useCallback((result: StanceResult | null, live: boolean) => {
     setStance({ result, live });
   }, []);
+
+  const handleResult = useCallback((r: RepResult) => setReps((prev) => [...prev, r].slice(-50)), []);
 
   const toggleSession = () => {
     unlockAudio();
@@ -301,6 +332,7 @@ export default function DrillPage() {
             })
           }
           overlay={isActive && <StanceCheckComponent result={stance.result} live={stance.live} mode={config.mode} />}
+          flash={isActive ? (drillPhase === "GO" ? "go" : drillPhase === "SET" ? "set" : null) : null}
         />
       </main>
 
@@ -323,9 +355,13 @@ export default function DrillPage() {
               startRecordingCommandRef={startRecordingRef}
               aspectRef={aspectRef}
               onStance={handleStance}
+              onPhaseChange={setDrillPhase}
+              onResult={handleResult}
             />
           )}
         </div>
+
+        <SessionStatsComponent reps={reps} onClear={() => setReps([])} />
 
         {!modelReady && !error && <p className="animate-pulse text-xs text-zinc-600">Booting AI models...</p>}
         {error && <p className="text-xs text-red-400 text-center">{error}</p>}
