@@ -191,13 +191,15 @@ export default function DrillPage() {
       };
     })();
 
+    const videoEl = videoRef.current;
+    const canvasEl = canvasRef.current;
+
     return () => {
       stopped = true;
       cancelAnimationFrame(rafId);
       stream?.getTracks().forEach((t) => t.stop());
-      if (videoRef.current) videoRef.current.srcObject = null;
-      const canvas = canvasRef.current;
-      canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+      if (videoEl) videoEl.srcObject = null;
+      canvasEl?.getContext("2d")?.clearRect(0, 0, canvasEl.width, canvasEl.height);
       landmarksRef.current = null;
     };
   }, [isActive, modelReady]);

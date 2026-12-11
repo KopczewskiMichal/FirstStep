@@ -48,6 +48,7 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
   const startTime = useRef(0);
   const cancelRoutine = useRef<(() => void) | null>(null);
   const modeRef = useRef<DrillMode | null>(null);
+  const [mode, setModeState] = useState<DrillMode>("DLINE");
   const lastStanceEval = useRef(0);
   const onStanceRef = useRef(onStance);
   const onPhaseRef = useRef(onPhaseChange);
@@ -105,6 +106,7 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
       if (modeRef.current !== null && modeRef.current !== mode && phaseRef.current !== "IDLE") {
         resetDrill(); // zmiana trybu w trakcie powtórzenia
       }
+      if (modeRef.current !== mode) setModeState(mode);
       modeRef.current = mode;
 
       const landmarks = landmarksRef.current;
@@ -170,7 +172,6 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
     };
   }, [landmarksRef, aspectRef, startDrill, resetDrill, setPhase]);
 
-  const mode = modeRef.current ?? "DLINE";
   const setWord = mode === "SPRINT" ? "SET" : "DOWN!";
   const goWord = mode === "SPRINT" ? "GO!" : "HUT!";
 

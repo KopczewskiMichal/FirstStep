@@ -1,4 +1,4 @@
-import { render, act, screen, fireEvent } from "@testing-library/react";
+import { render, act, screen } from "@testing-library/react";
 import { DRILL_STRATEGIES, DrillController } from "./DrillController";
 import * as settings from "./settings";
 import * as footballUtils from "./footballDrillUtils";
