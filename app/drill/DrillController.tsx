@@ -27,11 +27,15 @@ const STANCE_ENTER_DIFF = 0.1; // |kostka.y - nadgarstek.y| poniżej => zawodnik
 const STANCE_EXIT_DIFF = 0.2; // powyżej => wstał, można uzbroić kolejne powtórzenie
 const GO_TIMEOUT_MS = 3000;
 const STANCE_EVAL_INTERVAL_MS = 150;
+const SET_SETTLE_MS = 400; // czas na ustabilizowanie się po zejściu do pozycji
 
 export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspectRef, onStance }: Props) => {
   const [phase, setPhaseState] = useState<Phase>("IDLE");
   const [reactionTime, setReactionTime] = useState<number | null>(null);
   const [noMovement, setNoMovement] = useState(false);
+  const [falseStart, setFalseStart] = useState(false);
+  const setStartedAt = useRef(0);
+  const anchorX = useRef<number | null>(null);
 
   const phaseRef = useRef<Phase>("IDLE");
   const armedRef = useRef(true);
@@ -63,7 +67,10 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
     setPhase("SET");
     setReactionTime(null);
     setNoMovement(false);
+    setFalseStart(false);
     baselineX.current = null;
+    anchorX.current = null;
+    setStartedAt.current = performance.now();
 
     // Zamrażamy ocenę stance'u z momentu wejścia w pozycję.
     onStanceRef.current?.(evaluateStance(landmarksRef.current, mode, aspectRef?.current ?? 4 / 3), false);
@@ -118,6 +125,16 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
           startDrill();
         }
       } else if (phase === "SET") {
+        if (now - setStartedAt.current < SET_SETTLE_MS || anchorX.current === null) {
+          anchorX.current = hipX; // jeszcze się ustawia
+        } else if (Math.abs(hipX - anchorX.current) > getTreshold()) {
+          // ruch przed sygnałem = falstart / offside
+          cancelRoutine.current?.();
+          cancelRoutine.current = null;
+          setFalseStart(true);
+          setPhase("IDLE");
+          return;
+        }
         baselineX.current = hipX;
       } else if (phase === "GO") {
         if (baselineX.current !== null && Math.abs(hipX - baselineX.current) > getTreshold()) {
@@ -148,14 +165,15 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
         phase === "GO" ? "border-green-500 bg-green-900/20" : phase === "SET" ? "border-yellow-500 bg-yellow-900/20" : "border-zinc-800"
       }`}
     >
-      {phase === "IDLE" && reactionTime === null && !noMovement && (
+      {phase === "IDLE" && reactionTime === null && !noMovement && !falseStart && (
         <p className="text-zinc-400 text-sm">Get into your stance to start</p>
       )}
       {phase === "SET" && <p className="text-yellow-400 text-2xl font-black">{setWord}</p>}
       {phase === "GO" && <p className="text-green-400 text-2xl font-black">{goWord}</p>}
       {reactionTime !== null && <p className="text-blue-400 text-5xl font-black">{reactionTime}ms</p>}
       {noMovement && <p className="text-red-400 text-sm">No first step detected</p>}
-      {phase === "IDLE" && (reactionTime !== null || noMovement) && (
+      {falseStart && <p className="text-red-500 text-3xl font-black">{mode === "SPRINT" ? "FALSE START" : "OFFSIDE"}</p>}
+      {phase === "IDLE" && (reactionTime !== null || noMovement || falseStart) && (
         <p className="text-zinc-500 text-xs mt-1">Stand up, then get set again</p>
       )}
       {phase === "IDLE" && process.env.NODE_ENV === "development" && (
