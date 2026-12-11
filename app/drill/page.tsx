@@ -9,7 +9,7 @@ import { downloadCsv, historyStore } from "./history";
 import { getMode, getRecordingDuration, initSettings, updateConfig } from "./settings";
 import { useConfig } from "./useConfig";
 import { unlockAudio } from "./sprintDrillUtils";
-import { StanceResult } from "./stanceCheck";
+import { evaluateStance, StanceResult } from "./stanceCheck";
 import DisplayVideoComponent from "./DisplayVideoComponent";
 import HelpComponent from "./HelpComponent";
 import SettingsComponent from "./SettingsComponent";
@@ -53,6 +53,8 @@ const pickMimeType = () => {
   return candidates.find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
 };
 
+const noopSubscribe = () => () => {};
+
 type Panel = "settings" | "help" | null;
 
 export default function DrillPage() {
@@ -74,6 +76,29 @@ export default function DrillPage() {
   const [drillPhase, setDrillPhase] = useState<Phase>("IDLE");
 
   const config = useConfig();
+  const debug = useSyncExternalStore(
+    noopSubscribe,
+    () => new URLSearchParams(window.location.search).has("debug"),
+    () => false
+  );
+
+  // ?debug=1 — zapis próbki pozy do strojenia STANCE_RULES na prawdziwych nagraniach
+  const downloadPoseSample = () => {
+    const landmarks = landmarksRef.current;
+    const sample = {
+      at: new Date().toISOString(),
+      mode: config.mode,
+      aspect: aspectRef.current,
+      stance: evaluateStance(landmarks, config.mode, aspectRef.current),
+      landmarks,
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(sample, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pose-${config.mode}-${Date.now()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const history = useSyncExternalStore(historyStore.subscribe, historyStore.getSnapshot, historyStore.getServerSnapshot);
   const modeReps = useMemo(() => history.filter((r) => r.mode === config.mode), [history, config.mode]);
 
@@ -380,6 +405,12 @@ export default function DrillPage() {
             />
           )}
         </div>
+
+        {debug && isActive && (
+          <button onClick={downloadPoseSample} className="text-[11px] font-mono text-lime-300 underline">
+            [debug] save pose sample (get into stance first, use a timer or a friend)
+          </button>
+        )}
 
         <SessionStatsComponent
           reps={modeReps}

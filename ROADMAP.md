@@ -18,15 +18,16 @@ Status: ✅ done · 🚧 in progress · ⏭ next · 💡 idea
 - ✅ Persist rep history across sessions (localStorage) + CSV export
 
 ## v0.12 — Better measurement
-- ⏭ Split metrics: **reaction** (signal → first hip movement) and **get-off** (time to travel e.g. 0.3 torso lengths) — "first step quickness"
+- ✅ Split metrics: **reaction** (signal → first hip movement) and **get-off** (time to travel e.g. 0.3 torso lengths) — "first step quickness"
 - ⏭ Get-off angle check (D-line): first step low and forward, hips not popping up
-- ⏭ Stance snapshot saved with each rep (stance score next to reaction time)
-- ⏭ Tune `STANCE_RULES` on real footage (owner's reps) — add a "debug: dump landmarks" button to collect samples
+- ✅ Stance snapshot saved with each rep (stance score next to reaction time)
+- 🚧 Tune `STANCE_RULES` on real footage — ✅ `?debug=1` pose sample download; ⏭ owner records samples, then tune
 
 ## v0.13 — Training modes
 - 💡 Mixed snap: random visual *or* voice snap (for indoor practice without looking at the phone)
 - 💡 Hard count presets (count style: "Down, Set, Hut", "Blue 42, Set, Hut")
-- 💡 Sprint: random hold time in "set" (real starter variance), reaction < 100 ms = false start (World Athletics rule)
+- ✅ Sprint: reaction < 100 ms = false start (World Athletics rule)
+- ✅ Sprint: random hold time before the gun (6–7.5 s)
 - 💡 Rep goals / sets (e.g. 5×3) with rest timer
 
 ## v1.0 — Polish

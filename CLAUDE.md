@@ -21,15 +21,18 @@ CI (`.github/workflows/ci.yml`) runs lint → tsc → jest → build on PRs to `
 
 ## Architecture (`app/drill/`)
 - `page.tsx` — camera + MediaPipe loop. Detection runs **only on new video frames** (`video.currentTime` check), directly on the `<video>`; the canvas draws only the skeleton; mirroring is CSS (`-scale-x-100`). Landmarks are *not* mirrored.
-- `DrillController.tsx` — drill state machine `IDLE → SET → GO → IDLE` in a single RAF loop. Phase lives in a ref (`phaseRef`) + state for rendering. Handles auto-start (wrist near ankle height), false start/offside (hip moves in SET after 400 ms settle), reaction (hip moves > `treshold` after GO), GO timeout, re-arm only after athlete stands up. Emits `onStance`, `onPhaseChange`, `onResult`.
+- `DrillController.tsx` — drill state machine `IDLE → SET → GO → IDLE` in a single RAF loop. Phase lives in a ref (`phaseRef`) + state for rendering. Handles auto-start (wrist near ankle height), false start/offside (hip moves in SET after 400 ms settle), reaction (hip moves > `treshold` after GO; sprint < 100 ms = false start), get-off (first move → hips travel ½ torso, `torsoLengthX`), GO timeout, re-arm only after athlete stands up. Emits `onStance`, `onPhaseChange`, `onResult`.
 - `DRILL_STRATEGIES` — mode → routine. Routines (`footballRoutine`, `sprintRoutine`) **return a cancel function**; always cancel on stop/mode change/false start.
 - `footballDrillUtils.ts` — visual snap after random delay; optional **hard count** (`planHardCount`, voice via `voice.ts`).
-- `sprintDrillUtils.ts` — beeps + gun via one shared `AudioContext`; `unlockAudio()` must be called from a user gesture (iOS).
+- `sprintDrillUtils.ts` — 3 beeps + gun after random hold (6–7.5 s) via one shared `AudioContext`; `unlockAudio()` must be called from a user gesture (iOS).
 - `stanceCheck.ts` — pure `evaluateStance(landmarks, mode, aspect)`; side-on camera; distances relative to torso length; thresholds in `STANCE_RULES`.
 - `settings.ts` — config cached **in memory**; localStorage read once, written only in `updateConfig`. Never call localStorage in hot loops. React reads via `useConfig()` (useSyncExternalStore). Add new fields to `Config`, `DEFAULT_CONFIG` and `sanitize()`.
 - `history.ts` — rep history store (localStorage `drillHistory`, max 500, written only on rep end) + CSV export.
 - MediaPipe assets: `scripts/prepare-mediapipe.mjs` (runs on `predev`/`prebuild`) copies wasm from `node_modules` to `public/mediapipe/` and downloads the model; `page.tsx` falls back to CDN. `public/mediapipe/` is gitignored.
 - UI: `SettingsComponent`, `HelpComponent` (fixed panels, Esc/click-outside close), `StanceCheckComponent` (overlay), `SessionStatsComponent`, `DisplayVideoComponent`.
+
+## Debugging
+- `/drill?debug=1` shows a button that downloads a pose sample JSON (landmarks + stance result) — use these to tune `STANCE_RULES` and add regression tests.
 
 ## Rules of thumb
 - Performance first: nothing allocating or doing IO per frame; no React state updates per frame (throttle, e.g. stance eval every 150 ms).

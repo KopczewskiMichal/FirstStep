@@ -30,8 +30,8 @@ describe("history", () => {
   });
 
   it("CSV", () => {
-    expect(historyToCsv([{ kind: "ok", ms: 312, at, mode: "DLINE" }, { kind: "noMovement", at, mode: "SPRINT" }])).toBe(
-      "timestamp,mode,result,reaction_ms\n2026-12-11T20:00:00.000Z,DLINE,ok,312\n2026-12-11T20:00:00.000Z,SPRINT,noMovement,\n"
+    expect(historyToCsv([{ kind: "ok", ms: 312, getOffMs: 180, stance: 80, at, mode: "DLINE" }, { kind: "noMovement", at, mode: "SPRINT" }])).toBe(
+      "timestamp,mode,result,reaction_ms,getoff_ms,stance_pct\n2026-12-11T20:00:00.000Z,DLINE,ok,312,180,80\n2026-12-11T20:00:00.000Z,SPRINT,noMovement,,,\n"
     );
   });
 });

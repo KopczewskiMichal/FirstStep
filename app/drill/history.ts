@@ -11,7 +11,7 @@ const isRecord = (r: unknown): r is RepRecord => {
   const o = r as Record<string, unknown>;
   const modeOk = o.mode === "DLINE" || o.mode === "SPRINT";
   if (typeof o.at !== "number" || !modeOk) return false;
-  if (o.kind === "ok") return typeof o.ms === "number";
+  if (o.kind === "ok") return typeof o.ms === "number";  // getOffMs / stance opcjonalne
   return o.kind === "falseStart" || o.kind === "noMovement";
 };
 
@@ -38,9 +38,9 @@ export function saveHistory(reps: RepRecord[]) {
 
 export function historyToCsv(reps: RepRecord[]): string {
   const rows = reps.map((r) =>
-    [new Date(r.at).toISOString(), r.mode, r.kind, r.kind === "ok" ? r.ms : ""].join(",")
+    [new Date(r.at).toISOString(), r.mode, r.kind, r.kind === "ok" ? r.ms : "", r.kind === "ok" ? r.getOffMs ?? "" : "", r.kind === "ok" ? r.stance ?? "" : ""].join(",")
   );
-  return ["timestamp,mode,result,reaction_ms", ...rows].join("\n") + "\n";
+  return ["timestamp,mode,result,reaction_ms,getoff_ms,stance_pct", ...rows].join("\n") + "\n";
 }
 
 export function downloadCsv(reps: RepRecord[]) {

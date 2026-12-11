@@ -3,8 +3,13 @@ import { unlockVoice } from "./voice";
 
 export const SPRINT_SEQUENCE = {
   BEEPS: [3000, 4000, 5000],
-  GUN_SHOT: 6000,
+  // Strzał po losowym "set hold" — przy stałym rytmie da się zgadnąć start.
+  GUN_MIN: 6000,
+  GUN_MAX: 7500,
 };
+
+export const randomGunTime = (rand = Math.random()) =>
+  Math.round(SPRINT_SEQUENCE.GUN_MIN + rand * (SPRINT_SEQUENCE.GUN_MAX - SPRINT_SEQUENCE.GUN_MIN));
 
 // Jeden współdzielony AudioContext — przeglądarki limitują liczbę kontekstów,
 // a iOS gra dźwięk tylko z kontekstu odblokowanego gestem użytkownika.
@@ -63,14 +68,14 @@ export function process_sprint_landmarks(landmarks: NormalizedLandmark[][]) {
   return { hipX, groundWristY, ankleY };
 }
 
-/** 3 s na ustawienie się, 3 piknięcia co sekundę, potem start. Zwraca funkcję anulującą. */
+/** 3 s na ustawienie się, 3 piknięcia co sekundę, potem start po losowym czasie (6–7.5 s). Zwraca funkcję anulującą. */
 export const sprintRoutine = (onGo: () => void): (() => void) => {
   const ids = SPRINT_SEQUENCE.BEEPS.map((delay) => setTimeout(() => playImpactBeep(false), delay));
   ids.push(
     setTimeout(() => {
       playImpactBeep(true);
       onGo();
-    }, SPRINT_SEQUENCE.GUN_SHOT)
+    }, randomGunTime())
   );
   return () => ids.forEach(clearTimeout);
 };

@@ -13,12 +13,16 @@ const reps: RepResult[] = [
 
 describe("summarize", () => {
   it("liczy best/avg tylko z udanych powtórzeń", () => {
-    expect(summarize(reps)).toEqual({ count: 4, valid: 2, best: 280, avg: 300, falseStarts: 1 });
+    expect(summarize(reps)).toEqual({ count: 4, valid: 2, best: 280, avg: 300, falseStarts: 1, avgGetOff: null });
   });
 
   it("pusta sesja", () => {
-    expect(summarize([])).toEqual({ count: 0, valid: 0, best: null, avg: null, falseStarts: 0 });
+    expect(summarize([])).toEqual({ count: 0, valid: 0, best: null, avg: null, falseStarts: 0, avgGetOff: null });
   });
+});
+
+it("średni get-off", () => {
+  expect(summarize([{ kind: "ok", ms: 300, getOffMs: 200 }, { kind: "ok", ms: 300, getOffMs: 100 }, { kind: "ok", ms: 300 }]).avgGetOff).toBe(150);
 });
 
 describe("SessionStatsComponent", () => {

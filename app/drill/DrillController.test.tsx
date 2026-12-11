@@ -1,5 +1,5 @@
 import { render, act, screen } from "@testing-library/react";
-import { DRILL_STRATEGIES, DrillController } from "./DrillController";
+import { DRILL_STRATEGIES, DrillController, torsoLengthX } from "./DrillController";
 import * as settings from "./settings";
 import * as footballUtils from "./footballDrillUtils";
 import * as sprintUtils from "./sprintDrillUtils";
@@ -226,7 +226,7 @@ it("powinien obliczyć reactionTime po wykryciu ruchu w fazie GO", async () => {
   });
 
   // 6. Sprawdzamy czy pokazał się wynik w milisekundach
-  const result = screen.getByText(/[0-9]+/);
+  const result = screen.getByText(/^\d+ms$/);
   expect(result).toBeTruthy();
 
   sprintSpy.mockRestore();
@@ -321,5 +321,40 @@ it("powinien obliczyć reactionTime po wykryciu ruchu w fazie GO", async () => {
     expect(cancel).toHaveBeenCalled();
     expect(screen.getByText("FALSE START")).toBeTruthy();
     sprintSpy.mockRestore();
+  });
+});
+
+describe("torsoLengthX", () => {
+  it("liczy długość tułowia w jednostkach x", () => {
+    const lm: any[] = [];
+    lm[11] = { x: 0.5, y: 0.3 }; lm[12] = { x: 0.5, y: 0.3 };
+    lm[23] = { x: 0.5, y: 0.6 }; lm[24] = { x: 0.5, y: 0.6 };
+    expect(torsoLengthX(lm, 4 / 3)).toBeCloseTo(0.3 / (4 / 3));
+    expect(torsoLengthX([] as any, 4 / 3)).toBeNull();
+  });
+});
+
+describe("sprint: reakcja < 100 ms", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    (settings.getTreshold as jest.Mock).mockReturnValue(0.05);
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it("to falstart wg przepisów", async () => {
+    let triggerGo: () => void = () => {};
+    const spy = jest.spyOn(DRILL_STRATEGIES, "SPRINT").mockImplementation((cb) => {
+      triggerGo = cb;
+    });
+    (settings.getMode as jest.Mock).mockReturnValue("SPRINT");
+    const onResult = jest.fn();
+    const ref = { current: [[{ x: 0.5, y: 0.8, z: 0 }, { x: 0.5, y: 0.9, z: 0 }, { x: 0.5, y: 0.95, z: 0 }]] as any };
+    render(<DrillController landmarksRef={ref} startRecordingCommandRef={{ current: jest.fn() }} onResult={onResult} />);
+    await act(async () => { jest.advanceTimersByTime(64); });
+    await act(async () => { triggerGo(); });
+    ref.current = [[{ x: 0.6, y: 0.8, z: 0 }, { x: 0.5, y: 0.9, z: 0 }, { x: 0.5, y: 0.95, z: 0 }]];
+    await act(async () => { jest.advanceTimersByTime(32); });
+    expect(onResult).toHaveBeenCalledWith({ kind: "falseStart" });
+    spy.mockRestore();
   });
 });
