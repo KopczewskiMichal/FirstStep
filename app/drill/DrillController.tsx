@@ -35,6 +35,7 @@ const STANCE_EVAL_INTERVAL_MS = 150;
 const SET_SETTLE_MS = 400;
 const GETOFF_TORSO_FRACTION = 0.5; // get-off = czas od pierwszego ruchu do przejścia bioder o pół tułowia
 const GETOFF_TIMEOUT_MS = 1500;
+export const SPRINT_MIN_REACTION_MS = 100; // World Athletics: reakcja < 100 ms = falstart
 
 /** Długość tułowia w jednostkach x (znormalizowanych), null gdy brak punktów. */
 export const torsoLengthX = (lm: NormalizedLandmark[] | undefined, aspect: number): number | null => {
@@ -176,7 +177,14 @@ export const DrillController = ({ landmarksRef, startRecordingCommandRef, aspect
         const travel = baselineX.current === null ? 0 : Math.abs(hipX - baselineX.current);
         if (reactionRef.current === null) {
           if (travel > getTreshold()) {
-            reactionRef.current = Math.round(now - startTime.current);
+            const ms = Math.round(now - startTime.current);
+            if (mode === "SPRINT" && ms < SPRINT_MIN_REACTION_MS) {
+              setFalseStart(true);
+              onResultRef.current?.({ kind: "falseStart" });
+              setPhase("IDLE");
+              return;
+            }
+            reactionRef.current = ms;
             firstMoveAt.current = now;
             setReactionTime(reactionRef.current);
           } else if (now - startTime.current > GO_TIMEOUT_MS) {
