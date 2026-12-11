@@ -1,4 +1,6 @@
 export type DrillMode = "DLINE" | "SPRINT";
+export type DlineDrill = "SNAP" | "READS";
+export type BallSide = "LEFT" | "RIGHT";
 
 export interface Config {
   treshold: number; // hip movement (fraction of frame width) that counts as "first step"
@@ -7,6 +9,8 @@ export interface Config {
   mode: DrillMode;
   pre_snap_time_limits: [number, number];
   hardCount: boolean; // D-line: fałszywe "HUT!" głosem przed wizualnym snapem
+  dlineDrill: DlineDrill; // SNAP = klasyczny start, READS = czytanie bloku (kamera z przodu)
+  ballSide: BallSide; // READS: po której stronie zawodnika jest piłka
 }
 
 const STORAGE_KEY = "drillSettings";
@@ -18,6 +22,8 @@ export const DEFAULT_CONFIG: Config = {
   mode: "DLINE",
   pre_snap_time_limits: [2000, 7000],
   hardCount: false,
+  dlineDrill: "SNAP",
+  ballSide: "LEFT",
 };
 
 export const LIMITS = {
@@ -49,6 +55,8 @@ const sanitize = (raw: Partial<Config>): Config => {
     mode: c.mode === "DLINE" || c.mode === "SPRINT" ? c.mode : DEFAULT_CONFIG.mode,
     pre_snap_time_limits: preSnapOk ? [min, max] : DEFAULT_CONFIG.pre_snap_time_limits,
     hardCount: typeof c.hardCount === "boolean" ? c.hardCount : DEFAULT_CONFIG.hardCount,
+    dlineDrill: c.dlineDrill === "SNAP" || c.dlineDrill === "READS" ? c.dlineDrill : DEFAULT_CONFIG.dlineDrill,
+    ballSide: c.ballSide === "LEFT" || c.ballSide === "RIGHT" ? c.ballSide : DEFAULT_CONFIG.ballSide,
   };
 };
 

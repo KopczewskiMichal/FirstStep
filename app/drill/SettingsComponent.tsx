@@ -40,6 +40,29 @@ function Slider({ label, hint, display, value, min, max, step, onChange }: Slide
   );
 }
 
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div>
+      <p className="text-sm text-zinc-200 mb-1.5">{label}</p>
+      <div className="flex bg-zinc-950 p-1 rounded-full border border-zinc-800" role="radiogroup" aria-label={label}>
+        {options.map(([v, text]) => (
+          <button
+            key={v}
+            role="radio"
+            aria-checked={value === v}
+            onClick={() => onChange(v)}
+            className={`flex-1 py-1.5 rounded-full text-[11px] font-black tracking-wider transition-colors ${
+              value === v ? "bg-orange-600 text-white" : "text-zinc-500 hover:text-zinc-300"
+            }`}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 export default function SettingsComponent({ onClose }: Props) {
@@ -86,7 +109,27 @@ export default function SettingsComponent({ onClose }: Props) {
 
           {config.mode === "DLINE" && (
             <div className="space-y-5">
-              <p className="text-[10px] uppercase tracking-widest text-zinc-500">Snap count (random)</p>
+              <p className="text-[10px] uppercase tracking-widest text-zinc-500">D-line drill</p>
+              <Segmented
+                label="Drill"
+                value={config.dlineDrill}
+                options={[["SNAP", "GET-OFF"], ["READS", "BLOCK READS"]]}
+                onChange={(v) => updateConfig({ dlineDrill: v })}
+              />
+              {config.dlineDrill === "READS" && (
+                <>
+                  <Segmented
+                    label="Ball is on your"
+                    value={config.ballSide}
+                    options={[["LEFT", "LEFT"], ["RIGHT", "RIGHT"]]}
+                    onChange={(v) => updateConfig({ ballSide: v })}
+                  />
+                  <p className="text-[11px] text-zinc-500 -mt-2">
+                    Camera in front of you. On the snap you get DOWN / REACH / BASE — step with the right foot, the right way.
+                  </p>
+                </>
+              )}
+              <p className="text-[10px] uppercase tracking-widest text-zinc-500 pt-2">Snap count (random)</p>
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-sm text-zinc-200">Hard count</p>

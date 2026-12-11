@@ -15,6 +15,10 @@ export const summarize = (reps: RepResult[]) => {
     best: times.length ? Math.min(...times) : null,
     avg: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null,
     falseStarts: reps.filter((r) => r.kind === "falseStart").length,
+    reads: (() => {
+      const r = reps.flatMap((x) => (x.kind === "ok" && x.read ? [x.read.correct] : []));
+      return r.length ? { total: r.length, correct: r.filter(Boolean).length } : null;
+    })(),
     avgGetOff: (() => {
       const g = reps.flatMap((r) => (r.kind === "ok" && r.getOffMs !== undefined ? [r.getOffMs] : []));
       return g.length ? Math.round(g.reduce((a, b) => a + b, 0) / g.length) : null;
@@ -41,6 +45,11 @@ export default function SessionStatsComponent({ reps, onClear, onExport }: Props
           AVG <b className="text-white">{s.avg ?? "–"}</b>
           {s.avg !== null && "ms"}
         </span>
+        {s.reads && (
+          <span>
+            READS <b className="text-green-400">{s.reads.correct}/{s.reads.total}</b>
+          </span>
+        )}
         {s.avgGetOff !== null && (
           <span>
             GET-OFF <b className="text-white">{s.avgGetOff}</b>ms

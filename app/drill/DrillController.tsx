@@ -1,10 +1,11 @@
 "use client";
 import { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { DrillMode, getMode, getTreshold } from "./settings";
+import { DrillMode, getConfig, getMode, getTreshold } from "./settings";
 import { footballRoutine, process_football_landmarks } from "./footballDrillUtils";
 import { process_sprint_landmarks, sprintRoutine } from "./sprintDrillUtils";
 import { evaluateStance, StanceResult } from "./stanceCheck";
+import { BlockCall, classifyStep, EXPECTED_STEP, footMotion, judgeRead, pickBlock, READ_RULES, ReadVerdict, stepStarted } from "./blockReads";
 
 export type Phase = "IDLE" | "SET" | "GO";
 
@@ -21,15 +22,20 @@ interface Props {
   onPhaseChange?: (phase: Phase) => void;
   /** wynik powtórzenia: czas reakcji w ms albo rodzaj nieudanej próby */
   onResult?: (r: RepResult) => void;
+  /** READS: typ bloku pokazywany na snapie (null = schowaj) */
+  onCall?: (call: BlockCall | null) => void;
 }
 
-export type RepResult = { kind: "ok"; ms: number; getOffMs?: number; stance?: number; angle?: number } | { kind: "falseStart" } | { kind: "noMovement" };
+export type RepResult = { kind: "ok"; ms: number; getOffMs?: number; stance?: number; angle?: number; read?: ReadVerdict } | { kind: "falseStart" } | { kind: "noMovement" };
 
 /** Rutyna dostaje callback startu i zwraca funkcję anulującą. */
 export const DRILL_STRATEGIES: Record<DrillMode, (onGo: () => void) => (() => void) | void> = {
   DLINE: (onGo) => footballRoutine(onGo),
   SPRINT: (onGo) => sprintRoutine(onGo),
 };
+
+/** Czy aktywny jest drill czytania bloku (bezpieczne przy zamockowanym settings w testach). */
+const readsActive = (mode: DrillMode) => mode === "DLINE" && getConfig?.()?.dlineDrill === "READS";
 
 const STANCE_ENTER_DIFF = 0.1; // |kostka.y - nadgarstek.y| poniżej => zawodnik w stance
 const STANCE_EXIT_DIFF = 0.2; // powyżej => wstał, można uzbroić kolejne powtórzenie
@@ -63,11 +69,16 @@ export const hipMid = (lm: NormalizedLandmark[] | undefined) => {
 export const getOffAngle = (riseY: number, travelX: number, aspect: number) =>
   Math.round((Math.atan2(riseY, Math.abs(travelX) * aspect) * 180) / Math.PI);
 
-export const DrillController = ({ landmarksRef, smoothLandmarksRef, startRecordingCommandRef, aspectRef, onStance, onPhaseChange, onResult }: Props) => {
+export const DrillController = ({ landmarksRef, smoothLandmarksRef, startRecordingCommandRef, aspectRef, onStance, onPhaseChange, onResult, onCall }: Props) => {
   const [phase, setPhaseState] = useState<Phase>("IDLE");
   const [reactionTime, setReactionTime] = useState<number | null>(null);
   const [getOffTime, setGetOffTime] = useState<number | null>(null);
   const [angle, setAngle] = useState<number | null>(null);
+  const [readVerdict, setReadVerdict] = useState<ReadVerdict | null>(null);
+  const [call, setCall] = useState<BlockCall | null>(null);
+  const callRef = useRef<BlockCall | null>(null);
+  const baseLm = useRef<NormalizedLandmark[] | null>(null);
+  const onCallRef = useRef(onCall);
   const baseHipY = useRef<number | null>(null);
   const reactionRef = useRef<number | null>(null);
   const firstMoveAt = useRef(0);
@@ -94,6 +105,7 @@ export const DrillController = ({ landmarksRef, smoothLandmarksRef, startRecordi
     onStanceRef.current = onStance;
     onPhaseRef.current = onPhaseChange;
     onResultRef.current = onResult;
+    onCallRef.current = onCall;
   });
 
   const setPhase = useCallback((p: Phase) => {
@@ -103,6 +115,8 @@ export const DrillController = ({ landmarksRef, smoothLandmarksRef, startRecordi
   }, []);
 
   const resetDrill = useCallback(() => {
+    callRef.current = null;
+    onCallRef.current?.(null);
     cancelRoutine.current?.();
     cancelRoutine.current = null;
     baselineX.current = null;
@@ -115,7 +129,12 @@ export const DrillController = ({ landmarksRef, smoothLandmarksRef, startRecordi
     setReactionTime(null);
     setGetOffTime(null);
     setAngle(null);
+    setReadVerdict(null);
     baseHipY.current = null;
+    baseLm.current = null;
+    callRef.current = null;
+    setCall(null);
+    onCallRef.current?.(null);
     reactionRef.current = null;
     setNoMovement(false);
     setFalseStart(false);
@@ -137,6 +156,12 @@ export const DrillController = ({ landmarksRef, smoothLandmarksRef, startRecordi
       DRILL_STRATEGIES[mode](() => {
         cancelRoutine.current = null;
         startTime.current = performance.now();
+        if (readsActive(mode)) {
+          const c = pickBlock();
+          callRef.current = c;
+          setCall(c);
+          onCallRef.current?.(c);
+        }
         setPhase("GO");
         startRecordingCommandRef.current?.();
       }) || null;
@@ -198,6 +223,28 @@ export const DrillController = ({ landmarksRef, smoothLandmarksRef, startRecordi
         }
         baselineX.current = hipX;
         baseHipY.current = hipMid(landmarks[0])?.y ?? null;
+        baseLm.current = landmarks[0];
+      } else if (phase === "GO" && callRef.current) {
+        // BLOCK READS: start kroku = pierwsza stopa ruszyła; ocena po EVAL_DELAY_MS
+        const motion = footMotion(baseLm.current ?? undefined, landmarks[0], getConfig().ballSide, aspectRef?.current ?? 4 / 3);
+        if (reactionRef.current === null) {
+          if (stepStarted(motion)) {
+            reactionRef.current = Math.round(now - startTime.current);
+            firstMoveAt.current = now;
+            setReactionTime(reactionRef.current);
+          } else if (now - startTime.current > GO_TIMEOUT_MS) {
+            setNoMovement(true);
+            onResultRef.current?.({ kind: "noMovement" });
+            onCallRef.current?.(null);
+            setPhase("IDLE");
+          }
+        } else if (now - firstMoveAt.current >= READ_RULES.EVAL_DELAY_MS) {
+          const verdict = judgeRead(callRef.current, classifyStep(motion));
+          setReadVerdict(verdict);
+          onResultRef.current?.({ kind: "ok", ms: reactionRef.current, read: verdict });
+          onCallRef.current?.(null);
+          setPhase("IDLE");
+        }
       } else if (phase === "GO") {
         const travel = baselineX.current === null ? 0 : Math.abs(hipX - baselineX.current);
         if (reactionRef.current === null) {
@@ -261,6 +308,23 @@ export const DrillController = ({ landmarksRef, smoothLandmarksRef, startRecordi
         <p className="text-zinc-400 text-xs mt-1">
           reaction{getOffTime !== null && <> · get-off <b className="text-white">{getOffTime}</b> ms</>}
         </p>
+      )}
+      {phase === "GO" && call && <p className="text-white text-xl font-black tracking-widest">{call}</p>}
+      {readVerdict && (
+        <div className={`text-sm mt-1 ${readVerdict.correct ? "text-green-400" : "text-red-400"}`}>
+          <p className="font-black">
+            {readVerdict.correct ? "✓" : "✗"} {readVerdict.call} BLOCK
+          </p>
+          {!readVerdict.correct && (
+            <p className="text-xs text-zinc-300">
+              {EXPECTED_STEP[readVerdict.call].cue}
+              <br />
+              <span className="text-zinc-500">
+                you: {readVerdict.foot ? `${readVerdict.foot} foot → ${readVerdict.dir}` : "no clear step"}
+              </span>
+            </p>
+          )}
+        </div>
       )}
       {angle !== null && (
         <p className={`text-xs mt-0.5 ${angle <= GETOFF_ANGLE_GOOD_MAX ? "text-green-400" : "text-yellow-400"}`}>

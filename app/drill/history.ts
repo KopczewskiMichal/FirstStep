@@ -38,9 +38,9 @@ export function saveHistory(reps: RepRecord[]) {
 
 export function historyToCsv(reps: RepRecord[]): string {
   const rows = reps.map((r) =>
-    [new Date(r.at).toISOString(), r.mode, r.kind, r.kind === "ok" ? r.ms : "", r.kind === "ok" ? r.getOffMs ?? "" : "", r.kind === "ok" ? r.stance ?? "" : "", r.kind === "ok" ? r.angle ?? "" : ""].join(",")
+    [new Date(r.at).toISOString(), r.mode, r.kind, r.kind === "ok" ? r.ms : "", r.kind === "ok" ? r.getOffMs ?? "" : "", r.kind === "ok" ? r.stance ?? "" : "", r.kind === "ok" ? r.angle ?? "" : "", r.kind === "ok" && r.read ? r.read.call : "", r.kind === "ok" && r.read ? (r.read.correct ? 1 : 0) : ""].join(",")
   );
-  return ["timestamp,mode,result,reaction_ms,getoff_ms,stance_pct,getoff_angle_deg", ...rows].join("\n") + "\n";
+  return ["timestamp,mode,result,reaction_ms,getoff_ms,stance_pct,getoff_angle_deg,read_call,read_correct", ...rows].join("\n") + "\n";
 }
 
 export function downloadCsv(reps: RepRecord[]) {

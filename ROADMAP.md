@@ -25,6 +25,8 @@ Status: ✅ done · 🚧 in progress · ⏭ next · 💡 idea
 - 🚧 Tune `STANCE_RULES` on real footage — ✅ `?debug=1` pose sample download; ⏭ owner records samples, then tune
 
 ## v0.13 — Training modes
+- ✅ Block reads (D-line): DOWN / REACH / BASE on the snap, checks first-step foot + direction (front camera, `blockReads.ts`)
+- ⏭ Tune `EXPECTED_STEP` / `READ_RULES` with the owner (team technique) and real reps
 - 💡 Mixed snap: random visual *or* voice snap (for indoor practice without looking at the phone)
 - 💡 Hard count presets (count style: "Down, Set, Hut", "Blue 42, Set, Hut")
 - ✅ Sprint: reaction < 100 ms = false start (World Athletics rule)

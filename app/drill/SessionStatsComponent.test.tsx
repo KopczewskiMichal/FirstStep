@@ -13,11 +13,11 @@ const reps: RepResult[] = [
 
 describe("summarize", () => {
   it("liczy best/avg tylko z udanych powtórzeń", () => {
-    expect(summarize(reps)).toEqual({ count: 4, valid: 2, best: 280, avg: 300, falseStarts: 1, avgGetOff: null });
+    expect(summarize(reps)).toEqual({ count: 4, valid: 2, best: 280, avg: 300, falseStarts: 1, reads: null, avgGetOff: null });
   });
 
   it("pusta sesja", () => {
-    expect(summarize([])).toEqual({ count: 0, valid: 0, best: null, avg: null, falseStarts: 0, avgGetOff: null });
+    expect(summarize([])).toEqual({ count: 0, valid: 0, best: null, avg: null, falseStarts: 0, reads: null, avgGetOff: null });
   });
 });
 

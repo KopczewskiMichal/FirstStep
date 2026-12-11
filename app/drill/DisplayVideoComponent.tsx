@@ -13,6 +13,8 @@ interface Props {
   overlay?: ReactNode;
   /** obramowanie/błysk widoczny z daleka: set = żółty, go = zielony (snap) */
   flash?: "set" | "go" | null;
+  /** duży napis na środku (np. typ bloku w drillu READS) */
+  callout?: string | null;
 }
 
 export default function DisplayVideoComponent({
@@ -25,6 +27,7 @@ export default function DisplayVideoComponent({
   onClosePlayback,
   overlay,
   flash,
+  callout,
 }: Props) {
   const hasPlayback = !!playbackVideoUrl;
 
@@ -96,6 +99,14 @@ export default function DisplayVideoComponent({
             flash === "go" ? "border-[12px] border-green-500 bg-green-500/25" : "border-4 border-yellow-500/70"
           }`}
         />
+      )}
+
+      {callout && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none">
+          <span className="px-8 py-4 rounded-2xl bg-black/80 text-white font-black italic tracking-tighter text-6xl sm:text-8xl border-4 border-green-500">
+            {callout}
+          </span>
+        </div>
       )}
 
       {overlay && <div className="absolute top-3 left-3 z-30 pointer-events-none">{overlay}</div>}

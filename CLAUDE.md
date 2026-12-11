@@ -25,6 +25,7 @@ CI (`.github/workflows/ci.yml`) runs lint → tsc → jest → build on PRs to `
 - `DRILL_STRATEGIES` — mode → routine. Routines (`footballRoutine`, `sprintRoutine`) **return a cancel function**; always cancel on stop/mode change/false start.
 - `footballDrillUtils.ts` — visual snap after random delay; optional **hard count** (`planHardCount`, voice via `voice.ts`).
 - `sprintDrillUtils.ts` — 3 beeps + gun after random hold (6–7.5 s) via one shared `AudioContext`; `unlockAudio()` must be called from a user gesture (iOS).
+- `blockReads.ts` — D-line "block reads" drill (`dlineDrill: "READS"`): on the snap `pickBlock()` → DOWN/REACH/BASE shown big on video; `footMotion`/`classifyStep` find first foot (inside/outside relative to `ballSide`) and direction; `judgeRead` vs `EXPECTED_STEP`. **Front camera** (athlete faces the phone); athlete's left is derived from his hips, so mirroring doesn't matter.
 - `stanceCheck.ts` — pure `evaluateStance(landmarks, mode, aspect)`; side-on camera; distances relative to torso length; thresholds in `STANCE_RULES`.
 - `settings.ts` — config cached **in memory**; localStorage read once, written only in `updateConfig`. Never call localStorage in hot loops. React reads via `useConfig()` (useSyncExternalStore). Add new fields to `Config`, `DEFAULT_CONFIG` and `sanitize()`.
 - `history.ts` — rep history store (localStorage `drillHistory`, max 500, written only on rep end) + CSV export.

@@ -414,3 +414,53 @@ describe("get-off angle", () => {
     jest.useRealTimers();
   });
 });
+
+describe("block reads", () => {
+  // Zawodnik przodem do kamery, ręka na ziemi (nadgarstki przy kostkach).
+  const front = (lAnkDx = 0) => {
+    const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 }));
+    lm[11] = { x: 0.55, y: 0.45, z: 0, visibility: 1 };
+    lm[12] = { x: 0.45, y: 0.45, z: 0, visibility: 1 };
+    lm[23] = { x: 0.54, y: 0.6, z: 0.1, visibility: 1 };
+    lm[24] = { x: 0.46, y: 0.6, z: 0, visibility: 1 };
+    lm[15] = lm[16] = { x: 0.5, y: 0.88, z: 0, visibility: 1 };
+    lm[27] = { x: 0.56 + lAnkDx, y: 0.9, z: 0, visibility: 1 };
+    lm[28] = { x: 0.44, y: 0.9, z: 0, visibility: 1 };
+    return [lm];
+  };
+
+  it.each([
+    ["DOWN", 0.0, 0.08, true], // inside foot -> inside
+    ["REACH", 0.5, 0.08, false], // inside foot -> inside zamiast outside
+  ])("na %s ocenia krok", async (call, rand, dx, correct) => {
+    jest.useFakeTimers();
+    (settings.getTreshold as jest.Mock).mockReturnValue(0.05);
+    (settings.getMode as jest.Mock).mockReturnValue("DLINE");
+    (settings.getConfig as jest.Mock).mockReturnValue({ dlineDrill: "READS", ballSide: "LEFT" });
+    const real = jest.requireActual("./footballDrillUtils");
+    (footballUtils.process_football_landmarks as jest.Mock).mockImplementation(real.process_football_landmarks);
+    const randSpy = jest.spyOn(Math, "random").mockReturnValue(rand as number);
+    let triggerGo: () => void = () => {};
+    const spy = jest.spyOn(DRILL_STRATEGIES, "DLINE").mockImplementation((cb) => {
+      triggerGo = cb;
+    });
+    const onResult = jest.fn();
+    const onCall = jest.fn();
+    const ref = { current: front() as any };
+    render(<DrillController landmarksRef={ref} startRecordingCommandRef={{ current: jest.fn() }} onResult={onResult} onCall={onCall} />);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    await act(async () => { triggerGo(); });
+    expect(onCall).toHaveBeenCalledWith(call);
+    await act(async () => { jest.advanceTimersByTime(200); });
+    ref.current = front(dx as number);
+    await act(async () => { jest.advanceTimersByTime(600); });
+
+    expect(onResult).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "ok", read: expect.objectContaining({ call, correct }) })
+    );
+    spy.mockRestore();
+    randSpy.mockRestore();
+    (settings.getConfig as jest.Mock).mockReset();
+    jest.useRealTimers();
+  });
+});

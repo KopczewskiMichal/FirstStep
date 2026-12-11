@@ -11,6 +11,7 @@ import { useConfig } from "./useConfig";
 import { unlockAudio } from "./sprintDrillUtils";
 import { evaluateStance, StanceResult } from "./stanceCheck";
 import { LandmarkSmoother } from "./oneEuro";
+import { BlockCall } from "./blockReads";
 import DisplayVideoComponent from "./DisplayVideoComponent";
 import HelpComponent from "./HelpComponent";
 import SettingsComponent from "./SettingsComponent";
@@ -76,8 +77,10 @@ export default function DrillPage() {
   const [stance, setStance] = useState<{ result: StanceResult | null; live: boolean }>({ result: null, live: true });
 
   const [drillPhase, setDrillPhase] = useState<Phase>("IDLE");
+  const [blockCall, setBlockCall] = useState<BlockCall | null>(null);
 
   const config = useConfig();
+  const reads = config.mode === "DLINE" && config.dlineDrill === "READS";
   const debug = useSyncExternalStore(
     noopSubscribe,
     () => new URLSearchParams(window.location.search).has("debug"),
@@ -385,7 +388,18 @@ export default function DrillPage() {
               return null;
             })
           }
-          overlay={isActive && <StanceCheckComponent result={stance.result} live={stance.live} mode={config.mode} />}
+          overlay={
+            isActive &&
+            (reads ? (
+              <div className="rounded-lg bg-black/70 px-3 py-2 font-mono text-[11px] text-zinc-300 max-w-[260px]">
+                <p className="text-zinc-500 text-[10px] tracking-widest">BLOCK READS · BALL {config.ballSide}</p>
+                <p>Camera in front of you, full body in frame.</p>
+              </div>
+            ) : (
+              <StanceCheckComponent result={stance.result} live={stance.live} mode={config.mode} />
+            ))
+          }
+          callout={isActive && drillPhase === "GO" && reads ? blockCall : null}
           flash={isActive ? (drillPhase === "GO" ? "go" : drillPhase === "SET" ? "set" : null) : null}
         />
       </main>
@@ -412,6 +426,7 @@ export default function DrillPage() {
               onStance={handleStance}
               onPhaseChange={setDrillPhase}
               onResult={handleResult}
+              onCall={setBlockCall}
             />
           )}
         </div>
