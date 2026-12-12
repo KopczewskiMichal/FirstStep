@@ -125,7 +125,7 @@ export default function SettingsComponent({ onClose }: Props) {
                     onChange={(v) => updateConfig({ ballSide: v })}
                   />
                   <p className="text-[11px] text-zinc-500 -mt-2">
-                    Camera in front of you. On the snap you get DOWN / REACH / BASE — step with the right foot, the right way.
+                    Camera in front of you. On the snap the screen flashes blue = DOWN, red = REACH, yellow = BASE — step with the right foot, the right way.
                   </p>
                 </>
               )}

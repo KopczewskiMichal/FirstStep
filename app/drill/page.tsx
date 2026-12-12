@@ -11,7 +11,7 @@ import { useConfig } from "./useConfig";
 import { unlockAudio } from "./sprintDrillUtils";
 import { evaluateStance, StanceResult } from "./stanceCheck";
 import { LandmarkSmoother } from "./oneEuro";
-import { BlockCall } from "./blockReads";
+import { BLOCK_COLORS, BlockCall } from "./blockReads";
 import DisplayVideoComponent from "./DisplayVideoComponent";
 import HelpComponent from "./HelpComponent";
 import SettingsComponent from "./SettingsComponent";
@@ -394,12 +394,21 @@ export default function DrillPage() {
               <div className="rounded-lg bg-black/70 px-3 py-2 font-mono text-[11px] text-zinc-300 max-w-[260px]">
                 <p className="text-zinc-500 text-[10px] tracking-widest">BLOCK READS · BALL {config.ballSide}</p>
                 <p>Camera in front of you, full body in frame.</p>
+                <p className="mt-1">
+                  <span style={{ color: BLOCK_COLORS.DOWN.bg }}>■</span> DOWN{" "}
+                  <span style={{ color: BLOCK_COLORS.REACH.bg }}>■</span> REACH{" "}
+                  <span style={{ color: BLOCK_COLORS.BASE.bg }}>■</span> BASE
+                </p>
               </div>
             ) : (
               <StanceCheckComponent result={stance.result} live={stance.live} mode={config.mode} />
             ))
           }
-          callout={isActive && drillPhase === "GO" && reads ? blockCall : null}
+          callout={
+            isActive && drillPhase === "GO" && reads && blockCall
+              ? { text: blockCall, bg: BLOCK_COLORS[blockCall].bg, color: BLOCK_COLORS[blockCall].text }
+              : null
+          }
           flash={isActive ? (drillPhase === "GO" ? "go" : drillPhase === "SET" ? "set" : null) : null}
         />
       </main>

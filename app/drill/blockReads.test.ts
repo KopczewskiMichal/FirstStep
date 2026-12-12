@@ -71,3 +71,16 @@ describe("block reads", () => {
     expect(judgeRead("BASE", null)).toMatchObject({ foot: null, correct: false });
   });
 });
+
+describe("BLOCK_COLORS", () => {
+  it("każdy blok ma inny kolor i wyraźnie inną jasność", () => {
+    const { BLOCK_COLORS } = jest.requireActual("./blockReads");
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const l = (["DOWN", "REACH", "BASE"] as const).map((c) => lum(BLOCK_COLORS[c].bg)).sort();
+    expect(new Set(l).size).toBe(3);
+    expect(l[2] - l[0]).toBeGreaterThan(0.3);
+  });
+});

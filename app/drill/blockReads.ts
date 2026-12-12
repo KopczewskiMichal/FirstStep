@@ -20,6 +20,17 @@ export const EXPECTED_STEP: Record<BlockCall, { foot: Foot; dir: StepDir; cue: s
   BASE: { foot: "inside", dir: "forward", cue: "Inside foot, short power step forward" },
 };
 
+/**
+ * Kolor na cały ekran na snapie — czytelny z daleka, bez czytania napisu.
+ * Różne odcienie I jasność (niebieski ciemny, czerwony średni, żółty jasny),
+ * więc rozróżnialne też przy daltonizmie czerwono-zielonym.
+ */
+export const BLOCK_COLORS: Record<BlockCall, { bg: string; text: string; name: string }> = {
+  DOWN: { bg: "#2563eb", text: "#ffffff", name: "blue" },
+  REACH: { bg: "#dc2626", text: "#ffffff", name: "red" },
+  BASE: { bg: "#facc15", text: "#000000", name: "yellow" },
+};
+
 export const READ_RULES = {
   STEP_START_TORSO: 0.15, // stopa przesunięta o tyle tułowia = start kroku
   EVAL_DELAY_MS: 450, // oceniamy po tylu ms od startu kroku (stopa zdążyła wylądować)

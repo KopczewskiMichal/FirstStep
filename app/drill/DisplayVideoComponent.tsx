@@ -13,8 +13,8 @@ interface Props {
   overlay?: ReactNode;
   /** obramowanie/błysk widoczny z daleka: set = żółty, go = zielony (snap) */
   flash?: "set" | "go" | null;
-  /** duży napis na środku (np. typ bloku w drillu READS) */
-  callout?: string | null;
+  /** pełnoekranowy kolor + duży napis (np. typ bloku w drillu READS) */
+  callout?: { text: string; bg: string; color: string } | null;
 }
 
 export default function DisplayVideoComponent({
@@ -102,9 +102,13 @@ export default function DisplayVideoComponent({
       )}
 
       {callout && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none">
-          <span className="px-8 py-4 rounded-2xl bg-black/80 text-white font-black italic tracking-tighter text-6xl sm:text-8xl border-4 border-green-500">
-            {callout}
+        <div
+          data-testid="callout"
+          className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none"
+          style={{ backgroundColor: callout.bg }}
+        >
+          <span className="font-black italic tracking-tighter text-7xl sm:text-9xl" style={{ color: callout.color }}>
+            {callout.text}
           </span>
         </div>
       )}
