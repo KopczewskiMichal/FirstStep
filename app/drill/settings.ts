@@ -11,6 +11,7 @@ export interface Config {
   hardCount: boolean; // D-line: fałszywe "HUT!" głosem przed wizualnym snapem
   dlineDrill: DlineDrill; // SNAP = klasyczny start, READS = czytanie bloku (kamera z przodu)
   ballSide: BallSide; // READS: po której stronie zawodnika jest piłka
+  handCheck: boolean; // D-line get-off: ocena uderzenia rękami (wysokość, airplane vs helikopter)
 }
 
 const STORAGE_KEY = "drillSettings";
@@ -24,6 +25,7 @@ export const DEFAULT_CONFIG: Config = {
   hardCount: false,
   dlineDrill: "SNAP",
   ballSide: "LEFT",
+  handCheck: true,
 };
 
 export const LIMITS = {
@@ -57,6 +59,7 @@ const sanitize = (raw: Partial<Config>): Config => {
     hardCount: typeof c.hardCount === "boolean" ? c.hardCount : DEFAULT_CONFIG.hardCount,
     dlineDrill: c.dlineDrill === "SNAP" || c.dlineDrill === "READS" ? c.dlineDrill : DEFAULT_CONFIG.dlineDrill,
     ballSide: c.ballSide === "LEFT" || c.ballSide === "RIGHT" ? c.ballSide : DEFAULT_CONFIG.ballSide,
+    handCheck: typeof c.handCheck === "boolean" ? c.handCheck : DEFAULT_CONFIG.handCheck,
   };
 };
 

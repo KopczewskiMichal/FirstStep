@@ -26,6 +26,10 @@ Status: ✅ done · 🚧 in progress · ⏭ next · 💡 idea
 
 ## v0.13 — Training modes
 - ✅ Block reads (D-line): DOWN / REACH / BASE on the snap, checks first-step foot + direction (front camera, `blockReads.ts`)
+- ✅ Block call colors (DOWN blue, REACH red, BASE yellow) full-screen
+- ✅ Hand strike check (D-line get-off, run fits): airplane vs helicopter (wind-up / loop), strike height vs shoulders, strike timing; gentle nagging (HANDS HIGH only when ≥2 of last 5)
+- ⏭ Tune `HAND_RULES` on owner's reps (he strikes high)
+- 💡 Hand width check in front camera (block reads): hands inside, not outside the shoulders
 - ⏭ Tune `EXPECTED_STEP` / `READ_RULES` with the owner (team technique) and real reps
 - 💡 Mixed snap: random visual *or* voice snap (for indoor practice without looking at the phone)
 - 💡 Hard count presets (count style: "Down, Set, Hut", "Blue 42, Set, Hut")

@@ -13,16 +13,26 @@ const reps: RepResult[] = [
 
 describe("summarize", () => {
   it("liczy best/avg tylko z udanych powtórzeń", () => {
-    expect(summarize(reps)).toEqual({ count: 4, valid: 2, best: 280, avg: 300, falseStarts: 1, reads: null, avgGetOff: null });
+    expect(summarize(reps)).toEqual({ count: 4, valid: 2, best: 280, avg: 300, falseStarts: 1, reads: null, hands: null, avgGetOff: null });
   });
 
   it("pusta sesja", () => {
-    expect(summarize([])).toEqual({ count: 0, valid: 0, best: null, avg: null, falseStarts: 0, reads: null, avgGetOff: null });
+    expect(summarize([])).toEqual({ count: 0, valid: 0, best: null, avg: null, falseStarts: 0, reads: null, hands: null, avgGetOff: null });
   });
 });
 
 it("średni get-off", () => {
   expect(summarize([{ kind: "ok", ms: 300, getOffMs: 200 }, { kind: "ok", ms: 300, getOffMs: 100 }, { kind: "ok", ms: 300 }]).avgGetOff).toBe(150);
+});
+
+it("ręce: HANDS HIGH dopiero przy >= 2 z ostatnich 5", () => {
+  const h = (heightVerdict: "ok" | "high", style: "airplane" | "helicopter" = "airplane") =>
+    ({ kind: "ok", ms: 300, hands: { struck: true, strikeMs: 200, height: 0, heightVerdict, windUp: false, loop: false, style } }) as RepResult;
+  expect(summarize([h("high"), h("ok"), h("ok")]).hands).toMatchObject({ recentHigh: 1, airplane: 3 });
+  const two = summarize([h("high"), h("ok"), h("high", "helicopter")]);
+  expect(two.hands).toMatchObject({ recentHigh: 2, airplane: 2, total: 3 });
+  render(<SessionStatsComponent reps={[h("high"), h("high")]} onClear={jest.fn()} />);
+  expect(screen.getByText(/HANDS HIGH 2\/2/)).toBeInTheDocument();
 });
 
 describe("SessionStatsComponent", () => {

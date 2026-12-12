@@ -63,6 +63,26 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
   );
 }
 
+function Toggle({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div>
+        <p className="text-sm text-zinc-200">{label}</p>
+        <p className="text-[11px] text-zinc-500 mt-0.5">{hint}</p>
+      </div>
+      <button
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        className={`shrink-0 mt-0.5 w-11 h-6 rounded-full relative transition-colors ${checked ? "bg-orange-600" : "bg-zinc-700"}`}
+      >
+        <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${checked ? "translate-x-5" : ""}`} />
+      </button>
+    </div>
+  );
+}
+
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 export default function SettingsComponent({ onClose }: Props) {
@@ -116,6 +136,14 @@ export default function SettingsComponent({ onClose }: Props) {
                 options={[["SNAP", "GET-OFF"], ["READS", "BLOCK READS"]]}
                 onChange={(v) => updateConfig({ dlineDrill: v })}
               />
+              {config.dlineDrill === "SNAP" && (
+                <Toggle
+                  label="Hand strike check"
+                  hint="After the snap: are your hands straight (airplane) or looping (helicopter), and not too high. Side-on camera."
+                  checked={config.handCheck}
+                  onChange={(v) => updateConfig({ handCheck: v })}
+                />
+              )}
               {config.dlineDrill === "READS" && (
                 <>
                   <Segmented

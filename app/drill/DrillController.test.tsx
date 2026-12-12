@@ -464,3 +464,44 @@ describe("block reads", () => {
     jest.useRealTimers();
   });
 });
+
+describe("hand strike check", () => {
+  it("czeka na ocenę rąk i dokleja ją do wyniku", async () => {
+    jest.useFakeTimers();
+    (settings.getTreshold as jest.Mock).mockReturnValue(0.05);
+    (settings.getMode as jest.Mock).mockReturnValue("DLINE");
+    (settings.getConfig as jest.Mock).mockReturnValue({ dlineDrill: "SNAP", handCheck: true });
+    const real = jest.requireActual("./footballDrillUtils");
+    (footballUtils.process_football_landmarks as jest.Mock).mockImplementation(real.process_football_landmarks);
+    let triggerGo: () => void = () => {};
+    const spy = jest.spyOn(DRILL_STRATEGIES, "DLINE").mockImplementation((cb) => {
+      triggerGo = cb;
+    });
+    const side = (hipX: number) => {
+      const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 }));
+      lm[0] = { x: hipX + 0.32, y: 0.6, z: 0, visibility: 1 };
+      lm[11] = lm[12] = { x: hipX + 0.25, y: 0.62, z: 0, visibility: 1 };
+      lm[13] = lm[14] = { x: hipX + 0.26, y: 0.75, z: 0, visibility: 1 };
+      lm[15] = lm[16] = { x: hipX + 0.27, y: 0.88, z: 0, visibility: 1 };
+      lm[23] = { x: hipX, y: 0.62, z: 0.1, visibility: 1 };
+      lm[24] = { x: hipX, y: 0.62, z: 0, visibility: 1 };
+      lm[27] = lm[28] = { x: hipX, y: 0.9, z: 0, visibility: 1 };
+      return [lm];
+    };
+    const onResult = jest.fn();
+    const ref = { current: side(0.3) as any };
+    render(<DrillController landmarksRef={ref} startRecordingCommandRef={{ current: jest.fn() }} onResult={onResult} />);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    await act(async () => { triggerGo(); });
+    await act(async () => { jest.advanceTimersByTime(200); });
+    ref.current = side(0.5); // get-off bez uderzenia rękami
+    await act(async () => { jest.advanceTimersByTime(100); });
+    expect(onResult).not.toHaveBeenCalled(); // jeszcze czeka na ręce
+    await act(async () => { jest.advanceTimersByTime(1000); });
+    expect(onResult).toHaveBeenCalledWith(expect.objectContaining({ kind: "ok", hands: expect.objectContaining({ struck: false }) }));
+    expect(screen.getByText(/no strike detected/)).toBeTruthy();
+    spy.mockRestore();
+    (settings.getConfig as jest.Mock).mockReset();
+    jest.useRealTimers();
+  });
+});
