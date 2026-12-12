@@ -19,11 +19,19 @@ Status: ✅ done · 🚧 in progress · ⏭ next · 💡 idea
 
 ## v0.12 — Better measurement
 - ✅ Split metrics: **reaction** (signal → first hip movement) and **get-off** (time to travel e.g. 0.3 torso lengths) — "first step quickness"
-- ⏭ Get-off angle check (D-line): first step low and forward, hips not popping up
+- ✅ Get-off angle check (D-line): first step low and forward, hips not popping up
+- ✅ Landmark smoothing (One Euro filter) for stance/SET/offside; raw landmarks for reaction timing
 - ✅ Stance snapshot saved with each rep (stance score next to reaction time)
 - 🚧 Tune `STANCE_RULES` on real footage — ✅ `?debug=1` pose sample download; ⏭ owner records samples, then tune
 
 ## v0.13 — Training modes
+- ✅ Block reads (D-line): DOWN / REACH / BASE on the snap, checks first-step foot + direction (front camera, `blockReads.ts`)
+- ✅ Block call colors (DOWN blue, REACH red, BASE yellow) full-screen
+- ✅ Hand strike check (D-line get-off, run fits): airplane vs helicopter (wind-up / loop), strike height vs shoulders, strike timing; gentle nagging (HANDS HIGH only when ≥2 of last 5)
+- ✅ Auto drill (D-line): side camera → get-off, front camera → block reads (`cameraView.ts`, stable over ~1.2 s, only between reps); D-line/sprint stays manual
+- ⏭ Tune `HAND_RULES` on owner's reps (he strikes high)
+- 💡 Hand width check in front camera (block reads): hands inside, not outside the shoulders
+- ⏭ Tune `EXPECTED_STEP` / `READ_RULES` with the owner (team technique) and real reps
 - 💡 Mixed snap: random visual *or* voice snap (for indoor practice without looking at the phone)
 - 💡 Hard count presets (count style: "Down, Set, Hut", "Blue 42, Set, Hut")
 - ✅ Sprint: reaction < 100 ms = false start (World Athletics rule)

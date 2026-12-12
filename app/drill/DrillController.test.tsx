@@ -1,5 +1,5 @@
 import { render, act, screen } from "@testing-library/react";
-import { DRILL_STRATEGIES, DrillController, torsoLengthX } from "./DrillController";
+import { DRILL_STRATEGIES, DrillController, getOffAngle, hipMid, torsoLengthX } from "./DrillController";
 import * as settings from "./settings";
 import * as footballUtils from "./footballDrillUtils";
 import * as sprintUtils from "./sprintDrillUtils";
@@ -356,5 +356,180 @@ describe("sprint: reakcja < 100 ms", () => {
     await act(async () => { jest.advanceTimersByTime(32); });
     expect(onResult).toHaveBeenCalledWith({ kind: "falseStart" });
     spy.mockRestore();
+  });
+});
+
+describe("get-off angle", () => {
+  it("getOffAngle: płasko = 0°, w górę rośnie", () => {
+    expect(getOffAngle(0, 0.1, 4 / 3)).toBe(0);
+    expect(getOffAngle(0.1 * (4 / 3), 0.1, 4 / 3)).toBe(45);
+    expect(getOffAngle(-0.01, 0.1, 1)).toBeLessThan(0); // biodra poszły w dół
+  });
+
+  it("hipMid", () => {
+    const lm: any[] = [];
+    lm[23] = { x: 0.4, y: 0.6 }; lm[24] = { x: 0.6, y: 0.8 };
+    expect(hipMid(lm)).toEqual({ x: 0.5, y: 0.7 });
+    expect(hipMid([] as any)).toBeNull();
+  });
+
+  // Pełne 33 landmarki: zawodnik w stance, po snapie biodra idą do przodu i w górę.
+  const body = (hipX: number, hipY: number) => {
+    const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 }));
+    lm[11] = lm[12] = { x: hipX + 0.25, y: 0.62, z: 0, visibility: 1 };
+    lm[23] = { x: hipX, y: hipY, z: 0.1, visibility: 1 };
+    lm[24] = { x: hipX, y: hipY, z: 0, visibility: 1 };
+    lm[15] = lm[16] = { x: hipX + 0.27, y: 0.88, z: 0, visibility: 1 };
+    lm[27] = lm[28] = { x: hipX, y: 0.9, z: 0, visibility: 1 };
+    return [lm];
+  };
+
+  it.each([
+    [0.62, "low ✓"],
+    [0.45, "popped up"],
+  ])("ocenia pierwszy krok (biodra po wyjściu na y=%s)", async (endY, text) => {
+    jest.useFakeTimers();
+    (settings.getTreshold as jest.Mock).mockReturnValue(0.05);
+    (settings.getMode as jest.Mock).mockReturnValue("DLINE");
+    const real = jest.requireActual("./footballDrillUtils");
+    (footballUtils.process_football_landmarks as jest.Mock).mockImplementation(real.process_football_landmarks);
+    let triggerGo: () => void = () => {};
+    const spy = jest.spyOn(DRILL_STRATEGIES, "DLINE").mockImplementation((cb) => {
+      triggerGo = cb;
+    });
+    const onResult = jest.fn();
+    const ref = { current: body(0.3, 0.62) as any };
+    render(<DrillController landmarksRef={ref} startRecordingCommandRef={{ current: jest.fn() }} onResult={onResult} />);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    await act(async () => { triggerGo(); });
+    await act(async () => { jest.advanceTimersByTime(200); });
+    ref.current = body(0.37, 0.6);
+    await act(async () => { jest.advanceTimersByTime(50); });
+    ref.current = body(0.5, endY);
+    await act(async () => { jest.advanceTimersByTime(50); });
+
+    expect(onResult).toHaveBeenCalledWith(expect.objectContaining({ kind: "ok", angle: expect.any(Number) }));
+    expect(screen.getByText(new RegExp(text))).toBeTruthy();
+    spy.mockRestore();
+    jest.useRealTimers();
+  });
+});
+
+describe("block reads", () => {
+  // Zawodnik przodem do kamery, ręka na ziemi (nadgarstki przy kostkach).
+  const front = (lAnkDx = 0) => {
+    const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 }));
+    lm[11] = { x: 0.55, y: 0.45, z: 0, visibility: 1 };
+    lm[12] = { x: 0.45, y: 0.45, z: 0, visibility: 1 };
+    lm[23] = { x: 0.54, y: 0.6, z: 0.1, visibility: 1 };
+    lm[24] = { x: 0.46, y: 0.6, z: 0, visibility: 1 };
+    lm[15] = lm[16] = { x: 0.5, y: 0.88, z: 0, visibility: 1 };
+    lm[27] = { x: 0.56 + lAnkDx, y: 0.9, z: 0, visibility: 1 };
+    lm[28] = { x: 0.44, y: 0.9, z: 0, visibility: 1 };
+    return [lm];
+  };
+
+  it.each([
+    ["DOWN", 0.0, 0.08, true], // inside foot -> inside
+    ["REACH", 0.5, 0.08, false], // inside foot -> inside zamiast outside
+  ])("na %s ocenia krok", async (call, rand, dx, correct) => {
+    jest.useFakeTimers();
+    (settings.getTreshold as jest.Mock).mockReturnValue(0.05);
+    (settings.getMode as jest.Mock).mockReturnValue("DLINE");
+    (settings.getConfig as jest.Mock).mockReturnValue({ dlineDrill: "READS", ballSide: "LEFT" });
+    const real = jest.requireActual("./footballDrillUtils");
+    (footballUtils.process_football_landmarks as jest.Mock).mockImplementation(real.process_football_landmarks);
+    const randSpy = jest.spyOn(Math, "random").mockReturnValue(rand as number);
+    let triggerGo: () => void = () => {};
+    const spy = jest.spyOn(DRILL_STRATEGIES, "DLINE").mockImplementation((cb) => {
+      triggerGo = cb;
+    });
+    const onResult = jest.fn();
+    const onCall = jest.fn();
+    const ref = { current: front() as any };
+    render(<DrillController landmarksRef={ref} startRecordingCommandRef={{ current: jest.fn() }} onResult={onResult} onCall={onCall} />);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    await act(async () => { triggerGo(); });
+    expect(onCall).toHaveBeenCalledWith(call);
+    await act(async () => { jest.advanceTimersByTime(200); });
+    ref.current = front(dx as number);
+    await act(async () => { jest.advanceTimersByTime(600); });
+
+    expect(onResult).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "ok", read: expect.objectContaining({ call, correct }) })
+    );
+    spy.mockRestore();
+    randSpy.mockRestore();
+    (settings.getConfig as jest.Mock).mockReset();
+    jest.useRealTimers();
+  });
+});
+
+describe("hand strike check", () => {
+  it("czeka na ocenę rąk i dokleja ją do wyniku", async () => {
+    jest.useFakeTimers();
+    (settings.getTreshold as jest.Mock).mockReturnValue(0.05);
+    (settings.getMode as jest.Mock).mockReturnValue("DLINE");
+    (settings.getConfig as jest.Mock).mockReturnValue({ dlineDrill: "SNAP", handCheck: true });
+    const real = jest.requireActual("./footballDrillUtils");
+    (footballUtils.process_football_landmarks as jest.Mock).mockImplementation(real.process_football_landmarks);
+    let triggerGo: () => void = () => {};
+    const spy = jest.spyOn(DRILL_STRATEGIES, "DLINE").mockImplementation((cb) => {
+      triggerGo = cb;
+    });
+    const side = (hipX: number) => {
+      const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 }));
+      lm[0] = { x: hipX + 0.32, y: 0.6, z: 0, visibility: 1 };
+      lm[11] = lm[12] = { x: hipX + 0.25, y: 0.62, z: 0, visibility: 1 };
+      lm[13] = lm[14] = { x: hipX + 0.26, y: 0.75, z: 0, visibility: 1 };
+      lm[15] = lm[16] = { x: hipX + 0.27, y: 0.88, z: 0, visibility: 1 };
+      lm[23] = { x: hipX, y: 0.62, z: 0.1, visibility: 1 };
+      lm[24] = { x: hipX, y: 0.62, z: 0, visibility: 1 };
+      lm[27] = lm[28] = { x: hipX, y: 0.9, z: 0, visibility: 1 };
+      return [lm];
+    };
+    const onResult = jest.fn();
+    const ref = { current: side(0.3) as any };
+    render(<DrillController landmarksRef={ref} startRecordingCommandRef={{ current: jest.fn() }} onResult={onResult} />);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    await act(async () => { triggerGo(); });
+    await act(async () => { jest.advanceTimersByTime(200); });
+    ref.current = side(0.5); // get-off bez uderzenia rękami
+    await act(async () => { jest.advanceTimersByTime(100); });
+    expect(onResult).not.toHaveBeenCalled(); // jeszcze czeka na ręce
+    await act(async () => { jest.advanceTimersByTime(1000); });
+    expect(onResult).toHaveBeenCalledWith(expect.objectContaining({ kind: "ok", hands: expect.objectContaining({ struck: false }) }));
+    expect(screen.getByText(/no strike detected/)).toBeTruthy();
+    spy.mockRestore();
+    (settings.getConfig as jest.Mock).mockReset();
+    jest.useRealTimers();
+  });
+});
+
+describe("auto drill z ustawienia kamery", () => {
+  it("kamera z przodu przełącza D-line na BLOCK READS (po stabilnym odczycie)", async () => {
+    jest.useFakeTimers();
+    (settings.getTreshold as jest.Mock).mockReturnValue(0.05);
+    (settings.getMode as jest.Mock).mockReturnValue("DLINE");
+    (settings.getConfig as jest.Mock).mockReturnValue({ drillAuto: true, dlineDrill: "SNAP" });
+    (settings.updateConfig as jest.Mock).mockClear();
+    const real = jest.requireActual("./footballDrillUtils");
+    (footballUtils.process_football_landmarks as jest.Mock).mockImplementation(real.process_football_landmarks);
+    // stoi przodem (nadgarstki wysoko => nie w stance, IDLE)
+    const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 }));
+    lm[11] = { x: 0.6, y: 0.4, z: 0, visibility: 1 };
+    lm[12] = { x: 0.4, y: 0.4, z: 0, visibility: 1 };
+    lm[23] = { x: 0.56, y: 0.6, z: 0.1, visibility: 1 };
+    lm[24] = { x: 0.44, y: 0.6, z: 0, visibility: 1 };
+    lm[15] = lm[16] = { x: 0.5, y: 0.55, z: 0, visibility: 1 };
+    lm[27] = lm[28] = { x: 0.5, y: 0.9, z: 0, visibility: 1 };
+    render(<DrillController landmarksRef={{ current: [lm] as any }} startRecordingCommandRef={{ current: jest.fn() }} />);
+
+    await act(async () => { jest.advanceTimersByTime(600); });
+    expect(settings.updateConfig).not.toHaveBeenCalled(); // za krótko, jeszcze nie stabilne
+    await act(async () => { jest.advanceTimersByTime(1500); });
+    expect(settings.updateConfig).toHaveBeenCalledWith({ dlineDrill: "READS" });
+    (settings.getConfig as jest.Mock).mockReset();
+    jest.useRealTimers();
   });
 });

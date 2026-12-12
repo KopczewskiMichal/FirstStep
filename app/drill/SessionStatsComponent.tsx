@@ -1,5 +1,6 @@
 "use client";
 import { RepResult } from "./DrillController";
+import { recentHighCount } from "./handStrike";
 
 interface Props {
   reps: RepResult[];
@@ -15,6 +16,20 @@ export const summarize = (reps: RepResult[]) => {
     best: times.length ? Math.min(...times) : null,
     avg: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null,
     falseStarts: reps.filter((r) => r.kind === "falseStart").length,
+    reads: (() => {
+      const r = reps.flatMap((x) => (x.kind === "ok" && x.read ? [x.read.correct] : []));
+      return r.length ? { total: r.length, correct: r.filter(Boolean).length } : null;
+    })(),
+    hands: (() => {
+      const h = reps.flatMap((x) => (x.kind === "ok" && x.hands?.struck ? [x.hands] : []));
+      if (!h.length) return null;
+      return {
+        total: h.length,
+        airplane: h.filter((x) => x.style === "airplane").length,
+        recentHigh: recentHighCount(h.map((x) => x.heightVerdict), 5),
+        recentN: Math.min(5, h.length),
+      };
+    })(),
     avgGetOff: (() => {
       const g = reps.flatMap((r) => (r.kind === "ok" && r.getOffMs !== undefined ? [r.getOffMs] : []));
       return g.length ? Math.round(g.reduce((a, b) => a + b, 0) / g.length) : null;
@@ -41,6 +56,21 @@ export default function SessionStatsComponent({ reps, onClear, onExport }: Props
           AVG <b className="text-white">{s.avg ?? "–"}</b>
           {s.avg !== null && "ms"}
         </span>
+        {s.reads && (
+          <span>
+            READS <b className="text-green-400">{s.reads.correct}/{s.reads.total}</b>
+          </span>
+        )}
+        {s.hands && (
+          <span>
+            AIRPLANE <b className="text-green-400">{s.hands.airplane}/{s.hands.total}</b>
+          </span>
+        )}
+        {s.hands && s.hands.recentHigh >= 2 && (
+          <span className="text-yellow-400" title="Hands clearly above your shoulders on contact">
+            HANDS HIGH {s.hands.recentHigh}/{s.hands.recentN}
+          </span>
+        )}
         {s.avgGetOff !== null && (
           <span>
             GET-OFF <b className="text-white">{s.avgGetOff}</b>ms

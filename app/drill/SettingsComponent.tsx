@@ -40,6 +40,49 @@ function Slider({ label, hint, display, value, min, max, step, onChange }: Slide
   );
 }
 
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div>
+      <p className="text-sm text-zinc-200 mb-1.5">{label}</p>
+      <div className="flex bg-zinc-950 p-1 rounded-full border border-zinc-800" role="radiogroup" aria-label={label}>
+        {options.map(([v, text]) => (
+          <button
+            key={v}
+            role="radio"
+            aria-checked={value === v}
+            onClick={() => onChange(v)}
+            className={`flex-1 py-1.5 rounded-full text-[11px] font-black tracking-wider transition-colors ${
+              value === v ? "bg-orange-600 text-white" : "text-zinc-500 hover:text-zinc-300"
+            }`}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Toggle({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div>
+        <p className="text-sm text-zinc-200">{label}</p>
+        <p className="text-[11px] text-zinc-500 mt-0.5">{hint}</p>
+      </div>
+      <button
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        className={`shrink-0 mt-0.5 w-11 h-6 rounded-full relative transition-colors ${checked ? "bg-orange-600" : "bg-zinc-700"}`}
+      >
+        <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${checked ? "translate-x-5" : ""}`} />
+      </button>
+    </div>
+  );
+}
+
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 export default function SettingsComponent({ onClose }: Props) {
@@ -86,7 +129,41 @@ export default function SettingsComponent({ onClose }: Props) {
 
           {config.mode === "DLINE" && (
             <div className="space-y-5">
-              <p className="text-[10px] uppercase tracking-widest text-zinc-500">Snap count (random)</p>
+              <p className="text-[10px] uppercase tracking-widest text-zinc-500">D-line drill</p>
+              <Segmented
+                label="Drill"
+                value={config.drillAuto ? "AUTO" : config.dlineDrill}
+                options={[["AUTO", "AUTO"], ["SNAP", "GET-OFF"], ["READS", "BLOCK READS"]]}
+                onChange={(v) => (v === "AUTO" ? updateConfig({ drillAuto: true }) : updateConfig({ drillAuto: false, dlineDrill: v }))}
+              />
+              {config.drillAuto && (
+                <p className="text-[11px] text-zinc-500 -mt-2">
+                  Picked from the camera: side-on = get-off, in front of you = block reads. Now:{" "}
+                  <span className="text-orange-400">{config.dlineDrill === "READS" ? "block reads" : "get-off"}</span>
+                </p>
+              )}
+              {config.dlineDrill === "SNAP" && (
+                <Toggle
+                  label="Hand strike check"
+                  hint="After the snap: are your hands straight (airplane) or looping (helicopter), and not too high. Side-on camera."
+                  checked={config.handCheck}
+                  onChange={(v) => updateConfig({ handCheck: v })}
+                />
+              )}
+              {(config.dlineDrill === "READS" || config.drillAuto) && (
+                <>
+                  <Segmented
+                    label="Ball is on your"
+                    value={config.ballSide}
+                    options={[["LEFT", "LEFT"], ["RIGHT", "RIGHT"]]}
+                    onChange={(v) => updateConfig({ ballSide: v })}
+                  />
+                  <p className="text-[11px] text-zinc-500 -mt-2">
+                    Camera in front of you. On the snap the screen flashes blue = DOWN, red = REACH, yellow = BASE — step with the right foot, the right way.
+                  </p>
+                </>
+              )}
+              <p className="text-[10px] uppercase tracking-widest text-zinc-500 pt-2">Snap count (random)</p>
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-sm text-zinc-200">Hard count</p>
