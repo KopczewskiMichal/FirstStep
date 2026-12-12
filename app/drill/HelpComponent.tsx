@@ -24,7 +24,7 @@ export default function HelpComponent({ mode, onClose }: Props) {
           : "Get into your set position — after 3 beeps the start signal sounds. Turn sound ON.",
     },
     ...(mode === "DLINE"
-      ? [{ title: "Block reads", body: "Settings → Drill → Block reads. Camera in front of you. On the snap the whole screen turns a color: blue = DOWN, red = REACH, yellow = BASE. Down = inside foot, step inside; reach = outside foot, step out; base = inside foot, power step forward." }]
+      ? [{ title: "Block reads", body: "Drill is picked automatically from the camera (Settings → Drill → Auto): side-on = get-off, in front of you = block reads. On the snap the whole screen turns a color: blue = DOWN, red = REACH, yellow = BASE. Down = inside foot, step inside; reach = outside foot, step out; base = inside foot, power step forward." }]
       : []),
     { title: "Stance check", body: "The card in the top-left grades your stance live and freezes the grade at the moment you get set." },
     { title: "Next rep", body: "After your result, stand up and get set again to start the next rep." },

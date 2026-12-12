@@ -132,10 +132,16 @@ export default function SettingsComponent({ onClose }: Props) {
               <p className="text-[10px] uppercase tracking-widest text-zinc-500">D-line drill</p>
               <Segmented
                 label="Drill"
-                value={config.dlineDrill}
-                options={[["SNAP", "GET-OFF"], ["READS", "BLOCK READS"]]}
-                onChange={(v) => updateConfig({ dlineDrill: v })}
+                value={config.drillAuto ? "AUTO" : config.dlineDrill}
+                options={[["AUTO", "AUTO"], ["SNAP", "GET-OFF"], ["READS", "BLOCK READS"]]}
+                onChange={(v) => (v === "AUTO" ? updateConfig({ drillAuto: true }) : updateConfig({ drillAuto: false, dlineDrill: v }))}
               />
+              {config.drillAuto && (
+                <p className="text-[11px] text-zinc-500 -mt-2">
+                  Picked from the camera: side-on = get-off, in front of you = block reads. Now:{" "}
+                  <span className="text-orange-400">{config.dlineDrill === "READS" ? "block reads" : "get-off"}</span>
+                </p>
+              )}
               {config.dlineDrill === "SNAP" && (
                 <Toggle
                   label="Hand strike check"
@@ -144,7 +150,7 @@ export default function SettingsComponent({ onClose }: Props) {
                   onChange={(v) => updateConfig({ handCheck: v })}
                 />
               )}
-              {config.dlineDrill === "READS" && (
+              {(config.dlineDrill === "READS" || config.drillAuto) && (
                 <>
                   <Segmented
                     label="Ball is on your"

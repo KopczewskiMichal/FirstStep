@@ -26,6 +26,7 @@ CI (`.github/workflows/ci.yml`) runs lint → tsc → jest → build on PRs to `
 - `footballDrillUtils.ts` — visual snap after random delay; optional **hard count** (`planHardCount`, voice via `voice.ts`).
 - `sprintDrillUtils.ts` — 3 beeps + gun after random hold (6–7.5 s) via one shared `AudioContext`; `unlockAudio()` must be called from a user gesture (iOS).
 - `blockReads.ts` — D-line "block reads" drill (`dlineDrill: "READS"`): on the snap `pickBlock()` → DOWN/REACH/BASE shown big on video; `footMotion`/`classifyStep` find first foot (inside/outside relative to `ballSide`) and direction; `judgeRead` vs `EXPECTED_STEP`. **Front camera** (athlete faces the phone); athlete's left is derived from his hips, so mirroring doesn't matter.
+- `cameraView.ts` — `classifyView` (shoulder width / torso: ≥0.6 front, ≤0.35 side, between = unsure) + `StableView` (switch after 8 equal readings). With `drillAuto` (default on) DrillController sets `dlineDrill` in IDLE: side → SNAP (get-off), front → READS. D-line vs sprint is always manual (owner's choice).
 - `handStrike.ts` — `HandStrikeTracker`: after the snap tracks wrists relative to own shoulders (torso units, facing-normalized). Strike = elbow ≥150° and wrist ≥0.4 torso in front; height measured at max extension (contact). Helicopter = wind-up (wrist goes back) or loop (wrist goes above start and contact). Rep result waits for it (`pendingResult`) up to 900 ms after first move. Config `handCheck` (D-line get-off, side camera). Owner tends to strike high → keep feedback gentle (`slightlyHigh` is a quiet note; `HANDS HIGH` badge only if ≥2 of last 5).
 - `stanceCheck.ts` — pure `evaluateStance(landmarks, mode, aspect)`; side-on camera; distances relative to torso length; thresholds in `STANCE_RULES`.
 - `settings.ts` — config cached **in memory**; localStorage read once, written only in `updateConfig`. Never call localStorage in hot loops. React reads via `useConfig()` (useSyncExternalStore). Add new fields to `Config`, `DEFAULT_CONFIG` and `sanitize()`.
@@ -35,6 +36,9 @@ CI (`.github/workflows/ci.yml`) runs lint → tsc → jest → build on PRs to `
 
 ## Debugging
 - `/drill?debug=1` shows a button that downloads a pose sample JSON (landmarks + stance result) — use these to tune `STANCE_RULES` and add regression tests.
+
+## Git
+- Commits are authored as the owner: `git config user.name "kopcz"`, `user.email "kopczewski.michal101@gmail.com"` (keep the Co-Authored-By trailer). PRs go through the owner's GitHub account.
 
 ## Rules of thumb
 - Performance first: nothing allocating or doing IO per frame; no React state updates per frame (throttle, e.g. stance eval every 150 ms).

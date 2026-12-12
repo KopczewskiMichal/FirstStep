@@ -1,7 +1,8 @@
 "use client";
 import { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { DrillMode, getConfig, getMode, getTreshold } from "./settings";
+import { DrillMode, getConfig, getMode, getTreshold, updateConfig } from "./settings";
+import { classifyView, StableView } from "./cameraView";
 import { footballRoutine, process_football_landmarks } from "./footballDrillUtils";
 import { process_sprint_landmarks, sprintRoutine } from "./sprintDrillUtils";
 import { evaluateStance, StanceResult } from "./stanceCheck";
@@ -98,6 +99,7 @@ export const DrillController = ({ landmarksRef, smoothLandmarksRef, startRecordi
   const baseLm = useRef<NormalizedLandmark[] | null>(null);
   const onCallRef = useRef(onCall);
   const handTracker = useRef<HandStrikeTracker | null>(null);
+  const viewDetector = useRef(new StableView());
   const pendingResult = useRef<Extract<RepResult, { kind: "ok" }> | null>(null);
   const [hands, setHands] = useState<HandStrikeResult | null>(null);
   const baseHipY = useRef<number | null>(null);
@@ -230,7 +232,16 @@ export const DrillController = ({ landmarksRef, smoothLandmarksRef, startRecordi
 
         if (armedRef.current && now - lastStanceEval.current > STANCE_EVAL_INTERVAL_MS) {
           lastStanceEval.current = now;
-          onStanceRef.current?.(evaluateStance(landmarks, mode, aspectRef?.current ?? 4 / 3), true);
+          const aspect = aspectRef?.current ?? 4 / 3;
+          onStanceRef.current?.(evaluateStance(landmarks, mode, aspect), true);
+
+          // AUTO: kamera z boku => GET-OFF, z przodu => BLOCK READS (tylko między powtórzeniami)
+          const cfg = getConfig?.();
+          if (mode === "DLINE" && cfg?.drillAuto) {
+            const view = viewDetector.current.push(classifyView(landmarks[0], aspect));
+            const target = view === "FRONT" ? "READS" : view === "SIDE" ? "SNAP" : null;
+            if (target && cfg.dlineDrill !== target) updateConfig({ dlineDrill: target });
+          }
         }
 
         if (armedRef.current && ankleWristYDiff < STANCE_ENTER_DIFF) {

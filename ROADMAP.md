@@ -28,6 +28,7 @@ Status: ✅ done · 🚧 in progress · ⏭ next · 💡 idea
 - ✅ Block reads (D-line): DOWN / REACH / BASE on the snap, checks first-step foot + direction (front camera, `blockReads.ts`)
 - ✅ Block call colors (DOWN blue, REACH red, BASE yellow) full-screen
 - ✅ Hand strike check (D-line get-off, run fits): airplane vs helicopter (wind-up / loop), strike height vs shoulders, strike timing; gentle nagging (HANDS HIGH only when ≥2 of last 5)
+- ✅ Auto drill (D-line): side camera → get-off, front camera → block reads (`cameraView.ts`, stable over ~1.2 s, only between reps); D-line/sprint stays manual
 - ⏭ Tune `HAND_RULES` on owner's reps (he strikes high)
 - 💡 Hand width check in front camera (block reads): hands inside, not outside the shoulders
 - ⏭ Tune `EXPECTED_STEP` / `READ_RULES` with the owner (team technique) and real reps

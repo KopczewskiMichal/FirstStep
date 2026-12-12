@@ -392,7 +392,9 @@ export default function DrillPage() {
             isActive &&
             (reads ? (
               <div className="rounded-lg bg-black/70 px-3 py-2 font-mono text-[11px] text-zinc-300 max-w-[260px]">
-                <p className="text-zinc-500 text-[10px] tracking-widest">BLOCK READS · BALL {config.ballSide}</p>
+                <p className="text-zinc-500 text-[10px] tracking-widest">
+                  {config.drillAuto && "AUTO · "}BLOCK READS · BALL {config.ballSide}
+                </p>
                 <p>Camera in front of you, full body in frame.</p>
                 <p className="mt-1">
                   <span style={{ color: BLOCK_COLORS.DOWN.bg }}>■</span> DOWN{" "}
@@ -401,7 +403,14 @@ export default function DrillPage() {
                 </p>
               </div>
             ) : (
-              <StanceCheckComponent result={stance.result} live={stance.live} mode={config.mode} />
+              <div className="space-y-1">
+                {config.mode === "DLINE" && config.drillAuto && (
+                  <p className="inline-block rounded bg-black/70 px-2 py-0.5 font-mono text-[10px] tracking-widest text-zinc-400">
+                    AUTO · SIDE CAMERA → GET-OFF
+                  </p>
+                )}
+                <StanceCheckComponent result={stance.result} live={stance.live} mode={config.mode} />
+              </div>
             ))
           }
           callout={

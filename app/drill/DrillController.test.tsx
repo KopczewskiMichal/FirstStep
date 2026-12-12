@@ -505,3 +505,31 @@ describe("hand strike check", () => {
     jest.useRealTimers();
   });
 });
+
+describe("auto drill z ustawienia kamery", () => {
+  it("kamera z przodu przełącza D-line na BLOCK READS (po stabilnym odczycie)", async () => {
+    jest.useFakeTimers();
+    (settings.getTreshold as jest.Mock).mockReturnValue(0.05);
+    (settings.getMode as jest.Mock).mockReturnValue("DLINE");
+    (settings.getConfig as jest.Mock).mockReturnValue({ drillAuto: true, dlineDrill: "SNAP" });
+    (settings.updateConfig as jest.Mock).mockClear();
+    const real = jest.requireActual("./footballDrillUtils");
+    (footballUtils.process_football_landmarks as jest.Mock).mockImplementation(real.process_football_landmarks);
+    // stoi przodem (nadgarstki wysoko => nie w stance, IDLE)
+    const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 }));
+    lm[11] = { x: 0.6, y: 0.4, z: 0, visibility: 1 };
+    lm[12] = { x: 0.4, y: 0.4, z: 0, visibility: 1 };
+    lm[23] = { x: 0.56, y: 0.6, z: 0.1, visibility: 1 };
+    lm[24] = { x: 0.44, y: 0.6, z: 0, visibility: 1 };
+    lm[15] = lm[16] = { x: 0.5, y: 0.55, z: 0, visibility: 1 };
+    lm[27] = lm[28] = { x: 0.5, y: 0.9, z: 0, visibility: 1 };
+    render(<DrillController landmarksRef={{ current: [lm] as any }} startRecordingCommandRef={{ current: jest.fn() }} />);
+
+    await act(async () => { jest.advanceTimersByTime(600); });
+    expect(settings.updateConfig).not.toHaveBeenCalled(); // za krótko, jeszcze nie stabilne
+    await act(async () => { jest.advanceTimersByTime(1500); });
+    expect(settings.updateConfig).toHaveBeenCalledWith({ dlineDrill: "READS" });
+    (settings.getConfig as jest.Mock).mockReset();
+    jest.useRealTimers();
+  });
+});
