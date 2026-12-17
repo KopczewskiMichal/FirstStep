@@ -10,6 +10,8 @@ import { getMode, getRecordingDuration, initSettings, updateConfig } from "./set
 import { useConfig } from "./useConfig";
 import { unlockAudio } from "./sprintDrillUtils";
 import { evaluateStance, StanceResult } from "./stanceCheck";
+import { LandmarkSmoother } from "./oneEuro";
+import { BLOCK_COLORS, BlockCall } from "./blockReads";
 import DisplayVideoComponent from "./DisplayVideoComponent";
 import HelpComponent from "./HelpComponent";
 import SettingsComponent from "./SettingsComponent";
@@ -62,7 +64,8 @@ export default function DrillPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const playbackVideoRef = useRef<HTMLVideoElement | null>(null);
   const landmarkerRef = useRef<PoseLandmarker | null>(null);
-  const landmarksRef = useRef<NormalizedLandmark[][] | null>(null);
+  const landmarksRef = useRef<NormalizedLandmark[][] | null>(null); // surowe — do pomiaru reakcji
+  const smoothLandmarksRef = useRef<NormalizedLandmark[][] | null>(null); // wygładzone — stance, SET, offside
   const aspectRef = useRef(4 / 3);
   const recordTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -74,8 +77,10 @@ export default function DrillPage() {
   const [stance, setStance] = useState<{ result: StanceResult | null; live: boolean }>({ result: null, live: true });
 
   const [drillPhase, setDrillPhase] = useState<Phase>("IDLE");
+  const [blockCall, setBlockCall] = useState<BlockCall | null>(null);
 
   const config = useConfig();
+  const reads = config.mode === "DLINE" && config.dlineDrill === "READS";
   const debug = useSyncExternalStore(
     noopSubscribe,
     () => new URLSearchParams(window.location.search).has("debug"),
@@ -85,12 +90,14 @@ export default function DrillPage() {
   // ?debug=1 — zapis próbki pozy do strojenia STANCE_RULES na prawdziwych nagraniach
   const downloadPoseSample = () => {
     const landmarks = landmarksRef.current;
+    const smooth = smoothLandmarksRef.current;
     const sample = {
       at: new Date().toISOString(),
       mode: config.mode,
       aspect: aspectRef.current,
-      stance: evaluateStance(landmarks, config.mode, aspectRef.current),
+      stance: evaluateStance(smooth ?? landmarks, config.mode, aspectRef.current),
       landmarks,
+      smoothLandmarks: smooth,
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(sample, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
@@ -169,6 +176,7 @@ export default function DrillPage() {
     let lastVideoTime = -1;
     let ctx: CanvasRenderingContext2D | null = null;
     let drawer: DrawingUtils | null = null;
+    const smoother = new LandmarkSmoother();
 
     const predictLoop = () => {
       if (stopped) return;
@@ -195,17 +203,20 @@ export default function DrillPage() {
       }
       if (!ctx || !drawer) return;
 
-      const results = landmarker.detectForVideo(video, performance.now());
+      const ts = performance.now();
+      const results = landmarker.detectForVideo(video, ts);
 
       // Canvas rysuje tylko szkielet — obraz pokazuje <video> pod spodem.
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       if (results.landmarks?.length) {
         landmarksRef.current = results.landmarks;
-        for (const lm of results.landmarks) {
-          drawer.drawConnectors(lm, PoseLandmarker.POSE_CONNECTIONS, { color: "#60a5fa", lineWidth: 3 });
-          drawer.drawLandmarks(lm, { radius: 2, color: "#f97316", lineWidth: 1 });
-        }
+        const smooth = smoother.smooth(results.landmarks[0], ts);
+        smoothLandmarksRef.current = [smooth];
+        drawer.drawConnectors(smooth, PoseLandmarker.POSE_CONNECTIONS, { color: "#60a5fa", lineWidth: 3 });
+        drawer.drawLandmarks(smooth, { radius: 2, color: "#f97316", lineWidth: 1 });
       } else {
+        smoother.reset();
+        smoothLandmarksRef.current = null;
         landmarksRef.current = null; // zawodnik wyszedł z kadru
       }
     };
@@ -246,6 +257,7 @@ export default function DrillPage() {
       if (videoEl) videoEl.srcObject = null;
       canvasEl?.getContext("2d")?.clearRect(0, 0, canvasEl.width, canvasEl.height);
       landmarksRef.current = null;
+      smoothLandmarksRef.current = null;
     };
   }, [isActive, modelReady]);
 
@@ -376,7 +388,36 @@ export default function DrillPage() {
               return null;
             })
           }
-          overlay={isActive && <StanceCheckComponent result={stance.result} live={stance.live} mode={config.mode} />}
+          overlay={
+            isActive &&
+            (reads ? (
+              <div className="rounded-lg bg-black/70 px-3 py-2 font-mono text-[11px] text-zinc-300 max-w-[260px]">
+                <p className="text-zinc-500 text-[10px] tracking-widest">
+                  {config.drillAuto && "AUTO · "}BLOCK READS · BALL {config.ballSide}
+                </p>
+                <p>Camera in front of you, full body in frame.</p>
+                <p className="mt-1">
+                  <span style={{ color: BLOCK_COLORS.DOWN.bg }}>■</span> DOWN{" "}
+                  <span style={{ color: BLOCK_COLORS.REACH.bg }}>■</span> REACH{" "}
+                  <span style={{ color: BLOCK_COLORS.BASE.bg }}>■</span> BASE
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                {config.mode === "DLINE" && config.drillAuto && (
+                  <p className="inline-block rounded bg-black/70 px-2 py-0.5 font-mono text-[10px] tracking-widest text-zinc-400">
+                    AUTO · SIDE CAMERA → GET-OFF
+                  </p>
+                )}
+                <StanceCheckComponent result={stance.result} live={stance.live} mode={config.mode} />
+              </div>
+            ))
+          }
+          callout={
+            isActive && drillPhase === "GO" && reads && blockCall
+              ? { text: blockCall, bg: BLOCK_COLORS[blockCall].bg, color: BLOCK_COLORS[blockCall].text }
+              : null
+          }
           flash={isActive ? (drillPhase === "GO" ? "go" : drillPhase === "SET" ? "set" : null) : null}
         />
       </main>
@@ -397,11 +438,13 @@ export default function DrillPage() {
           {isActive && modelReady && (
             <DrillController
               landmarksRef={landmarksRef}
+              smoothLandmarksRef={smoothLandmarksRef}
               startRecordingCommandRef={startRecordingRef}
               aspectRef={aspectRef}
               onStance={handleStance}
               onPhaseChange={setDrillPhase}
               onResult={handleResult}
+              onCall={setBlockCall}
             />
           )}
         </div>
